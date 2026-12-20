@@ -109,10 +109,13 @@ scarletbook-ffi-<version>-<target>/   (scarletbook-ffi-<version>-<target>-v3/ fo
 
 ```sh
 sha256sum -c scarletbook-ffi-<version>-<target>.tar.gz.sha256      # macOS: shasum -a 256 -c
-gh attestation verify scarletbook-ffi-<version>-<target>.tar.gz -R aclater/scarletbook-rs \
-  --signer-workflow aclater/scarletbook-rs/.github/workflows/release.yml \
+gh attestation verify scarletbook-ffi-<version>-<target>.tar.gz -R dsd-toolbox/scarletbook-rs \
+  --signer-workflow dsd-toolbox/scarletbook-rs/.github/workflows/release.yml \
   --source-ref refs/tags/v<version> --deny-self-hosted-runners
 ```
+
+Releases up to 1.3.4 were built before the project moved to dsd-toolbox; verify them with
+`aclater/scarletbook-rs` in both `-R` and `--signer-workflow`.
 
 The checksum detects a damaged download, not a replaced one: it is neither signed nor
 attested, so whoever could replace the archive could replace its `.sha256` too. The
@@ -132,10 +135,13 @@ and `bench-<version>-x86_64-linux-znver5.tar.gz` (AMD Zen 5), each with a SHA-25
 build provenance attestation:
 
 ```sh
-gh attestation verify bench-<version>-x86_64-linux.tar.gz -R aclater/scarletbook-rs \
-  --signer-workflow aclater/scarletbook-rs/.github/workflows/release.yml \
+gh attestation verify bench-<version>-x86_64-linux.tar.gz -R dsd-toolbox/scarletbook-rs \
+  --signer-workflow dsd-toolbox/scarletbook-rs/.github/workflows/release.yml \
   --source-ref refs/tags/v<version> --deny-self-hosted-runners
 ```
+
+Releases up to 1.3.4 were built before the project moved to dsd-toolbox; verify them with
+`aclater/scarletbook-rs` in both `-R` and `--signer-workflow`.
 
 The checksum detects a damaged download, not a replaced one; the attestation, checked with
 both flags, shows that the release workflow built the file from the tag (see [Verifying a

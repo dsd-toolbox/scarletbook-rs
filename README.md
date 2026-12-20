@@ -32,7 +32,7 @@ Performance figures are measured on an AMD Ryzen 9 3950X (Zen 2); see
 ## Quick start
 
 Both examples read a small synthetic image from this repository's conformance corpus,
-[`full-text.iso`](https://github.com/aclater/scarletbook-rs/blob/v1.4.0/corpus/images/full-text.iso)
+[`full-text.iso`](https://github.com/dsd-toolbox/scarletbook-rs/blob/v1.4.0/corpus/images/full-text.iso)
 (1.1 MB, CC0-1.0, [corpus/LICENSE](corpus/LICENSE)): a stereo area with three tracks of one or two
 frames each, and every text field filled in. It holds generated test signals, no real audio.
 Every command below was run against v1.4.0 on 2026-12-20.
@@ -42,7 +42,7 @@ Every command below was run against v1.4.0 on 2026-12-20.
 ```sh
 cargo new quickstart && cd quickstart
 cargo add scarletbook@=1.4.0
-curl -fsSLO https://raw.githubusercontent.com/aclater/scarletbook-rs/v1.4.0/corpus/images/full-text.iso
+curl -fsSLO https://raw.githubusercontent.com/dsd-toolbox/scarletbook-rs/v1.4.0/corpus/images/full-text.iso
 cat > src/main.rs <<'EOF'
 use std::{fs::File, io::BufReader};
 
@@ -88,13 +88,13 @@ those of [Release assets](docs/releases.md#release-assets) and [Verifying a down
 
 ```sh
 mkdir quickstart-c && cd quickstart-c
-gh release download v1.4.0 -R aclater/scarletbook-rs -p 'scarletbook-ffi-1.4.0-x86_64-unknown-linux-gnu.tar.gz*'
+gh release download v1.4.0 -R dsd-toolbox/scarletbook-rs -p 'scarletbook-ffi-1.4.0-x86_64-unknown-linux-gnu.tar.gz*'
 sha256sum -c scarletbook-ffi-1.4.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-gh attestation verify scarletbook-ffi-1.4.0-x86_64-unknown-linux-gnu.tar.gz -R aclater/scarletbook-rs \
-  --signer-workflow aclater/scarletbook-rs/.github/workflows/release.yml --source-ref refs/tags/v1.4.0 \
+gh attestation verify scarletbook-ffi-1.4.0-x86_64-unknown-linux-gnu.tar.gz -R dsd-toolbox/scarletbook-rs \
+  --signer-workflow dsd-toolbox/scarletbook-rs/.github/workflows/release.yml --source-ref refs/tags/v1.4.0 \
   --deny-self-hosted-runners
 tar xzf scarletbook-ffi-1.4.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://raw.githubusercontent.com/aclater/scarletbook-rs/v1.4.0/corpus/images/full-text.iso
+curl -fsSLO https://raw.githubusercontent.com/dsd-toolbox/scarletbook-rs/v1.4.0/corpus/images/full-text.iso
 cat > toc.c <<'EOF'
 #include <stdio.h>
 #include "scarletbook.h"

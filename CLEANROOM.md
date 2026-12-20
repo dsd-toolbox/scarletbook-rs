@@ -229,6 +229,7 @@ codecov.io and api.scorecard.dev; each URL was checked to return an SVG.
 | sacd-spec `spec/00` to `spec/05`, `spec/07`, `spec/charsets/` | the implementation |
 | sacd-spec `spec/06-ps3-protocol.md` | not read (the network protocol is out of scope) |
 | sacd-spec `corpus/README.md`, `corpus/manifest.json`, `corpus/images/` | conformance tests |
+| sacd-spec `spec/09-text-rewrite.md` and `corpus/rewrite-manifest.json` (at `cb74526`) | planning a text rewrite (#526) and its conformance test |
 | sacd-spec `README.md`, `PROVENANCE.md`, `LICENSE` | process and licensing |
 | sacd-spec `benchmarks/README.md` (at `07adda2`) | read when the specification was updated; informative, not used by the code |
 | Rust standard library documentation (from memory of its API) | the implementation |
@@ -568,6 +569,26 @@ doc comments (and the generated header) and one test comment had copied as 3.5. 
 change (`git diff --stat 048aa1a fa558a8`). The black-box checks described in sacd-spec#43
 were made on the specification side and are not part of this repository.
 
+**Update to `cb74526`** ("Merge pull request #58", answer to sacd-spec#57, for issue #526).
+It adds specification 9, "Rewriting descriptive text in place", an optional extension for a
+reader that rewrites descriptive text in an image: the stored sector formats that may be
+rewritten (9.2; raw 2064-byte images are refused), where each text container and its copies
+are (9.3), the checks before any write (9.4), how a container is repacked (9.5), the fixed
+capacities (9.6), how a new value is encoded, read backwards from the same charset tables
+(9.7), the first text channel only (9.8), and the seven refusal codes (9.10). Specification
+0 lists it among the optional extensions, and specification 7 gains 7.10, which names the
+refusal codes as writer codes, apart from the reader's diagnostic codes. The corpus gains
+`rewrite-manifest.json` (17 cases) and two images (`rewrite-master-copies-differ.iso`,
+`rewrite-multichannel-text.iso`), and `corpus/README.md` describes them. All three were copied
+unchanged into this repository's `corpus/`, as was the README, which since it was last copied (`82eac6c`) had also
+gained a navigation line and a "See also" section; `corpus/LICENSE`, `corpus/manifest.json`
+and the other images are unchanged. The charset tables are unchanged. The range
+`fa558a8..cb74526` also brings the sacd-spec README, CONTRIBUTING, icons, PROVENANCE
+entries and benchmark wording, which this work did not need, and 8.2.7's chain-boundary rule
+(`8519fad`), already recorded for #359. The plan step of #526 uses specification 9 with
+sections 1, 2 and 3 that it cites, and checks itself against every case of the new manifest.
+Two questions it leaves open were filed as sacd-spec#59.
+
 ## Specification issues filed
 
 | Issue | Gap | Resolution | scarletbook-rs |
@@ -582,6 +603,7 @@ were made on the specification side and are not part of this repository.
 | [aclater/sacd-spec#35](https://github.com/aclater/sacd-spec/issues/35) | specification 8: the edited master's range, markers of a frame range without a source track, post-roll, empty DSDIFF text | answered in `6db1251` (8.4.8, 8.4.10 item 4, 8.4.11; 8.6 rows 30 and 31) | implemented as specified (#131) |
 | [aclater/sacd-spec#39](https://github.com/aclater/sacd-spec/issues/39) | specification 8: the writer's choices #169 needs (DSF byte ranges, a caller's ID3v2.3 tag, DSDIFF caller chunks, `EMID` and source-track text, files of other programs that depart from the DSDIFF document) | answered in `e069569` (8.2.6 item 4, 8.2.7, 8.4.2 item 5, 8.4.8, 8.7; 8.6 rows 3, 24, 32 and 33) | being implemented as specified, one PR per item (#169; caller chunks in #183) |
 | [aclater/sacd-spec#41](https://github.com/aclater/sacd-spec/issues/41) | 8.4.8 at `e069569`: whether `DIIN` may hold none of its chunks once `EMID` is optional | answered in `048aa1a` (8.4.8; 8.6 row 34): it may, outside an edited master; written with `D = 0` or left out, the writer's choice | implemented as specified, both choices (#184) |
+| [dsd-toolbox/sacd-spec#59](https://github.com/dsd-toolbox/sacd-spec/issues/59) | specification 9 at `cb74526`: which refusal applies when a value has unrepresentable characters and a container overflows (9.6, 9.7.4); which structures the overlap check of 9.4 item 6 covers; three minor points of the plan's report | open | the conservative readings, marked `TODO(sacd-spec#59)`: characters checked first; every master TOC copy, every TOC copy of a used slot and every area's audio range count (#526) |
 
 Stages 1 to 4 met no gap that required a guess. Both issues concern optional warnings
 that the corpus does not compare, found while working through the review follow-ups.

@@ -1,3 +1,5 @@
+[sacd-spec](../README.md) › Conformance corpus
+
 # Conformance corpus
 
 This directory holds synthetic SACD disc images and, in `manifest.json`, what a conforming
@@ -13,7 +15,8 @@ The corpus is dedicated to the public domain under CC0 1.0 (see [LICENSE](LICENS
 
 | Path | Content |
 |---|---|
-| `manifest.json` | one entry per case (schema below) |
+| `manifest.json` | one entry per reader case (schema below) |
+| `rewrite-manifest.json` | one entry per text-rewrite case for [specification 9](../spec/09-text-rewrite.md) (schema below) |
 | `images/<id>.iso` | the input image of case `<id>`, uncompressed |
 
 There are two categories:
@@ -267,3 +270,36 @@ authority for them:
 
 About 186 MB (177 MiB) uncompressed, 136 files of 1.0 to 2.0 MB. Most of each image is the 510 empty
 sectors before the master TOC, which compress well, so the repository stays far smaller.
+
+## Text rewrite manifest (`rewrite-manifest.json`)
+
+`rewrite-manifest.json` tests optional [specification 9](../spec/09-text-rewrite.md)
+(rewriting descriptive text in place). It is kept separate from `manifest.json` so existing
+reader conformance checks are unaffected.
+
+There are 17 cases: 7 **valid** (`outcome: "ok"`) and 10 **malformed** (`outcome: "refuse"`).
+15 cases reuse existing synthetic images in `images/`; 2 cases add new synthetic images
+(`rewrite-multichannel-text.iso` and `rewrite-master-copies-differ.iso`).
+
+Each case object has `id`, `category`, `origin` (`existing` for reused corpus images or
+`new` for images added for specification 9), `purpose`, `input`, `input_sha256`,
+`input_bytes`, `request` (array of `{scope, field, value}` edits, plus `slot` and `track`
+where applicable), and `expected`:
+
+| Key | Meaning |
+|---|---|
+| `outcome` | `ok` or `refuse` |
+| `error` | null for `ok`; writer refusal code (specification 9, 9.10) for `refuse` |
+| `changed_lsns` | for `ok`, sorted list of logical sector numbers written |
+| `output_sha256` | for `ok`, SHA-256 (lower-case hex) of the complete rewritten image |
+| `report` | for `ok`, `sector_size`, `master_text_channel_count`, and per edited area slot `text_channel_count` and `sacdttxt_sector_count` |
+| `overflows` | for `text-does-not-fit`, list of `{container, needed_bytes, limit_bytes}` |
+| `unrepresentable` | for `text-unrepresentable-character`, list of offending scalar values with target, zero-based `index`, and `code_point` |
+| `differing_copies` | for `toc-copies-differ`, list naming which copies differ or cannot be read |
+
+## See also
+
+- [Conventions (specification 0)](../spec/00-conventions.md)
+- [Validation and limits (specification 7)](../spec/07-validation-and-limits.md)
+- [Benchmarks](../benchmarks/README.md)
+- [Provenance](../PROVENANCE.md#corpus)

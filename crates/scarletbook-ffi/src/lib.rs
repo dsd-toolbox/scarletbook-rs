@@ -810,6 +810,9 @@ impl From<Error> for Failure {
             Error::OutputRefused(scarletbook::OutputRefusal::NotEditedMaster(_)) => SbStatus::NotEditedMaster,
             // A refusal added later is the caller's request that cannot be met, not a panic.
             Error::OutputRefused(_) => SbStatus::InvalidArgument,
+            // No C call plans a text rewrite (#526 is Rust only); its class's status, should
+            // one ever reach here.
+            Error::TextRewriteRefused(_) => SbStatus::InvalidArgument,
             _ => class_status(e.class()),
         };
         Failure(status, e.to_string())

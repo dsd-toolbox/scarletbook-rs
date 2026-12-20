@@ -6,13 +6,17 @@
 //! A plan writes nothing. Its outcome, refusal detail, changed LSNs and channel counts are
 //! compared as they are. For `output_sha256`, the plan is applied to a new file through
 //! the library's write path (`TextRewritePlan::apply_to_copy`, which verifies it), and
-//! that file is hashed and read back.
+//! that file is hashed and read back. It is also applied in place to a copy of the input
+//! (`TextRewritePlan::apply_in_place`), which must give the same hash, and restored from
+//! its undo record (`rewrite::restore_from_undo`), which must give the input's hash back.
 
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
-use scarletbook::rewrite::{CopyOptions, TextEdit, TextRewritePlan, TextRewriteRefusal, TextTarget};
+use scarletbook::rewrite::{
+    self, CopyOptions, InPlaceOptions, TextEdit, TextRewritePlan, TextRewriteRefusal, TextTarget,
+};
 use scarletbook::toc::{AreaTextItem, DiscTextItem, TrackTextItem};
 use scarletbook::{Disc, Error, Slot};
 use scarletbook_conformance::{corpus_dir, sha256_hex};
@@ -98,6 +102,7 @@ fn check_plan(case: &Value, input: &Path, out_dir: &Path, plan: &TextRewritePlan
     if fs::read(input).map(|b| sha256_hex(&b)).ok().as_deref() != case["input_sha256"].as_str() {
         fails.push("the input image was changed".into());
     }
+    check_in_place(case, input, out_dir, plan, fails);
     let disc = match Disc::open(BufReader::new(File::open(&output).unwrap())) {
         Ok(d) => d,
         Err(e) => return fails.push(format!("the written image does not open: {e}")),
@@ -120,6 +125,36 @@ fn check_plan(case: &Value, input: &Path, out_dir: &Path, plan: &TextRewritePlan
             fails.push(format!("{} reads back as {got:?}", target(edit)));
         }
     }
+}
+
+/// The plan applied in place to a copy of the input, then undone from its undo record.
+fn check_in_place(
+    case: &Value,
+    input: &Path,
+    out_dir: &Path,
+    plan: &TextRewritePlan,
+    fails: &mut Vec<String>,
+) {
+    let copy = out_dir.join(format!("{}-in-place.iso", case["id"].as_str().unwrap()));
+    fs::copy(input, &copy).unwrap();
+    let undo = match plan.apply_in_place(&copy, InPlaceOptions::new()) {
+        Ok(u) => u,
+        Err(e) => return fails.push(format!("the plan was not applied in place: {e}")),
+    };
+    let hash = sha256_hex(&fs::read(&copy).unwrap());
+    if case["expected"]["output_sha256"].as_str() != Some(hash.as_str()) {
+        fails
+            .push(format!("in place: output SHA-256 {hash}, expected {}", case["expected"]["output_sha256"]));
+    }
+    if let Err(e) = rewrite::restore_from_undo(&copy, &undo) {
+        return fails.push(format!("in place: not restored: {e}"));
+    }
+    let hash = sha256_hex(&fs::read(&copy).unwrap());
+    if case["input_sha256"].as_str() != Some(hash.as_str()) {
+        fails.push(format!("in place: restored SHA-256 {hash}, expected the input's"));
+    }
+    fs::remove_file(&copy).unwrap();
+    fs::remove_file(&undo).unwrap();
 }
 
 fn check_refusal(case: &Value, r: &TextRewriteRefusal, fails: &mut Vec<String>) {
@@ -212,6 +247,6 @@ fn rewrite_corpus() {
     let ok = cases.iter().filter(|c| c["expected"]["outcome"] == "ok").count();
     assert_eq!(ok, 7);
     assert!(failed.is_empty(), "{} of {} cases failed: {failed:?}", failed.len(), cases.len());
-    // One image per case that is applied, and no temporary file.
+    // One image per case that is applied, and no temporary file, copy or undo record.
     assert_eq!(fs::read_dir(&out.0).unwrap().count(), ok, "files left in the output directory");
 }

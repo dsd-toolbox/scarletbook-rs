@@ -221,6 +221,9 @@ const _: () = {
     both::<rewrite::CopyOptions>();
     both::<rewrite::VerifyProblem>();
     both::<rewrite::TextRewriteFailure>();
+    both::<rewrite::InPlaceOptions>();
+    both::<rewrite::InPlaceCause>();
+    both::<rewrite::UndoRecordProblem>();
 
     // Seeking.
     both::<AreaIndex>();

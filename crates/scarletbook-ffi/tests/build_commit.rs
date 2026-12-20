@@ -44,8 +44,14 @@ fn an_explicit_commit_comes_first() {
 fn github_sha_only_in_this_repository() {
     let ours = Found { github_sha: Some(SHA), github_repository: Some(REPOSITORY), ..Found::default() };
     assert_eq!(commit(&ours), SHA);
-    // A consumer's CI building this source: its own SHA is not ours.
-    for repo in [Some("someone/pysacd"), Some("aclater/scarletbook-rs-fork"), None] {
+    // A consumer's CI building this source: its own SHA is not ours. Nor is the name this
+    // repository had before it moved (#530).
+    for repo in [
+        Some("someone/pysacd"),
+        Some("dsd-toolbox/scarletbook-rs-fork"),
+        Some("aclater/scarletbook-rs"),
+        None,
+    ] {
         let theirs = Found { github_sha: Some(OTHER), github_repository: repo, ..Found::default() };
         assert_eq!(commit(&theirs), "unknown", "{repo:?}");
         // ... falling back on git when the work tree is ours (a fork's checkout).
@@ -68,4 +74,14 @@ fn git_only_in_this_workspace() {
     assert_eq!(commit(&Found::default()), "unknown");
     assert_eq!(commit(&Found { git_head: Some("not-a-sha"), ..checkout() }), "unknown");
     assert_eq!(commit(&Found { git_head: Some(&SHA[..7]), ..checkout() }), &SHA[..7]);
+}
+
+#[test]
+fn repository_is_the_workspace_repository() {
+    // `REPOSITORY` must name the repository the release workflow runs in, which is the one
+    // Cargo.toml publishes. After the move to dsd-toolbox they drifted apart, and 1.4.0's
+    // libraries reported commit "unknown" (#530).
+    let manifest = include_str!("../../../Cargo.toml");
+    let want = format!("repository = \"https://github.com/{REPOSITORY}\"");
+    assert!(manifest.lines().any(|l| l.trim() == want), "Cargo.toml has no line {want}");
 }

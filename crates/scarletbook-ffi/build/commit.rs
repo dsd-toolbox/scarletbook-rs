@@ -7,7 +7,7 @@
 use std::path::Path;
 
 /// The repository whose commits are reported.
-pub const REPOSITORY: &str = "aclater/scarletbook-rs";
+pub const REPOSITORY: &str = "dsd-toolbox/scarletbook-rs";
 
 /// What the build script found.
 #[derive(Debug, Default)]

@@ -10,6 +10,20 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/dsd-toolbox/scarletbook-rs"
 readme = "README.md"
 
+# External dependencies used by more than one member crate (#523). A member names one with
+# `dep.workspace = true` and adds only its own `features` or `optional`; inheritance can add
+# features but never remove them, so a dependency whose default features are off is off here.
+# `cargo package` writes the resolved version into each published manifest. Internal path
+# dependencies stay in the crates (scarletbook-ffi pins them with `=`, see release-crates.py).
+# scarletbook-pcm is frozen (#398) and keeps its own entries.
+[workspace.dependencies]
+criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+proptest = { version = "1", default-features = false, features = ["std"] }
+rayon = "1.10"
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+
 [workspace.lints.rust]
 # `scarletbook-ffi` has its own lints; the dispatch modules allow it (CONTRIBUTING).
 unsafe_code = "deny"

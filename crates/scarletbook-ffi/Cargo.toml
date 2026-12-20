@@ -26,7 +26,7 @@ fuzzing = []
 
 [dependencies]
 # Decoding pools (sb_pool_new) are in every build.
-rayon = "1.10"
+rayon.workspace = true
 # The exact versions of this release (crates.io needs a version beside the path); the
 # release that bumps a crate's version bumps its pin here too, or nothing builds.
 # scarletbook follows the workspace version; scarletbook-pcm has its own (0.7.0, #398).
@@ -46,13 +46,13 @@ panic = "warn"
 
 [dev-dependencies]
 # Benchmarks (benches/); no plotting.
-criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+criterion.workspace = true
 # The corpus directory and synthetic images of the benchmarks.
 scarletbook-conformance = { path = "../scarletbook-conformance" }
 # Small synthetic images (the core crate's tests/common), for tests Miri can run.
-proptest = { version = "1", default-features = false, features = ["std"] }
-serde_json = "1"
-sha2 = "0.11"
+proptest.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 
 [[bench]]
 name = "toc_read"

@@ -12,8 +12,8 @@ publish = false
 scarletbook = { path = "../scarletbook" }
 # The fuzz harness (scarletbook-seeds) converts DSD to PCM.
 scarletbook-pcm = { path = "../scarletbook-pcm" }
-serde_json = { version = "1", features = ["preserve_order"] }
-sha2 = "0.11"
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha2.workspace = true
 
 [[bin]]
 name = "scarletbook-toc"
@@ -29,7 +29,7 @@ path = "src/bin/scarletbook-seekcost.rs"
 
 [dev-dependencies]
 # Benchmarks (benches/); no plotting.
-criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+criterion.workspace = true
 
 [[bench]]
 name = "pipeline"

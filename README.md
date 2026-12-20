@@ -1,11 +1,11 @@
 # scarletbook
 
-[![CI](https://github.com/aclater/scarletbook-rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aclater/scarletbook-rs/actions/workflows/ci.yml)
+[![CI](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/aclater/scarletbook-rs/graph/badge.svg)](https://codecov.io/gh/aclater/scarletbook-rs)
-[![CodeQL](https://github.com/aclater/scarletbook-rs/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/aclater/scarletbook-rs/actions/workflows/codeql.yml)
+[![CodeQL](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/codeql.yml)
 [![Licence: MIT OR Apache-2.0](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue.svg)](#licence-and-credits)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-blue.svg)](docs/stability.md#minimum-supported-rust-version)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/aclater/scarletbook-rs/badge)](https://scorecard.dev/viewer/?uri=github.com/aclater/scarletbook-rs)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/dsd-toolbox/scarletbook-rs/badge)](https://scorecard.dev/viewer/?uri=github.com/dsd-toolbox/scarletbook-rs)
 [![crates.io](https://img.shields.io/crates/v/scarletbook.svg)](https://crates.io/crates/scarletbook)
 [![docs.rs](https://img.shields.io/docsrs/scarletbook)](https://docs.rs/scarletbook)
 
@@ -13,7 +13,7 @@ scarletbook reads Super Audio CD (Scarletbook) disc images, from Rust or from C:
 its text, the audio areas and tracks, DST decoding, and DSF or DSDIFF files laid out from them.
 It is for players, rippers, filesystems and taggers that need a clean-room, permissively
 licensed reader, written only from the specifications and conformance corpus of
-[aclater/sacd-spec](https://github.com/aclater/sacd-spec).
+[dsd-toolbox/sacd-spec](https://github.com/dsd-toolbox/sacd-spec).
 
 ## Platforms
 
@@ -181,7 +181,7 @@ The [documentation index](docs/README.md) groups every guide by task.
   and crates.io publishing
 - [Stability and versions](docs/stability.md): the 1.0 promise, versions, the minimum
   supported Rust version, and `scarletbook-pcm` (decommissioned
-  ([#398](https://github.com/aclater/scarletbook-rs/issues/398)): frozen at 0.7.0 on
+  ([#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)): frozen at 0.7.0 on
   crates.io, no further releases; consumers convert DSD to PCM in their own crate instead)
 - [Performance and benchmarks](docs/performance.md): the benchmark program, the benchmark
   kit, and measuring performance
@@ -206,5 +206,5 @@ for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.
 
 Written only from the specifications and conformance corpus of
-[aclater/sacd-spec](https://github.com/aclater/sacd-spec); the corpus in `corpus/` is copied
+[dsd-toolbox/sacd-spec](https://github.com/dsd-toolbox/sacd-spec); the corpus in `corpus/` is copied
 from it unchanged (CC0-1.0, [corpus/LICENSE](corpus/LICENSE)).

@@ -1,0 +1,1 @@
+| 2026-12-20 | links after the repository move (#529) | Documentation and two doc comments only: `aclater/scarletbook-rs` and `aclater/sacd-spec` become `dsd-toolbox/...` in current text; dated records (this Log, EVIDENCE.md, past CHANGELOG entries) keep the names they had. No new sources consulted. |

@@ -243,7 +243,7 @@
 //! }
 //! ```
 //!
-//! [#202]: https://github.com/aclater/scarletbook-rs/issues/202
+//! [#202]: https://github.com/dsd-toolbox/scarletbook-rs/issues/202
 //! [`Speculation::Exact`]: crate::seek::Speculation::Exact
 //! [`Speculation::Confirmed`]: crate::seek::Speculation::Confirmed
 //! [`SeekPolicy::Exact`]: crate::seek::SeekPolicy::Exact

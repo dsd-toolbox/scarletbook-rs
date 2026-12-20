@@ -137,14 +137,15 @@ image (up to 5 × 3.3 GB); nothing else. **Network:** none, after the download a
 
    ```sh
    sha256sum -c scarletbook-benchkit-<version>-x86_64-linux.tar.gz.sha256
-   gh attestation verify scarletbook-benchkit-<version>-x86_64-linux.tar.gz -R aclater/scarletbook-rs \
-     --signer-workflow aclater/scarletbook-rs/.github/workflows/release.yml \
+   gh attestation verify scarletbook-benchkit-<version>-x86_64-linux.tar.gz -R dsd-toolbox/scarletbook-rs \
+     --signer-workflow dsd-toolbox/scarletbook-rs/.github/workflows/release.yml \
      --source-ref refs/tags/v<version> --deny-self-hosted-runners
    ```
 
    and the same for the `-v3` archive. Stop if either fails. `--source-ref` accepts only a
    kit built from the tag `v<version>`, not one attested by a run on another branch or tag
-   (SECURITY.md, "Release assets").
+   (SECURITY.md, "Release assets"). Kits up to 1.3.4 were built before the project moved to
+   dsd-toolbox; verify them with `aclater/scarletbook-rs` in both `-R` and `--signer-workflow`.
 
 1. For each image a selected case needs: `<kit>/scarletbook-synth <work>/<image id>.iso <synth
    arguments>`, with either kit (the bytes are the same). Images can be kept between versions

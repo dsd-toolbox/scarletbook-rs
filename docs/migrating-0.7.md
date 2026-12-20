@@ -5,7 +5,7 @@
 
 0.7.0 removes the 36 items that 0.6.0 deprecated, as [Migrating to 0.6.0](migrating-0.6.md)
 announced: "deprecated in 0.6.0 and removed before 1.0"
-([#39](https://github.com/aclater/scarletbook-rs/issues/39), item R1). Nothing else in
+([#39](https://github.com/dsd-toolbox/scarletbook-rs/issues/39), item R1). Nothing else in
 the interface changes, and neither does any behaviour: each removed item was another name or
 another call for one that stays, and gave the same values, frames, errors and log lines.
 

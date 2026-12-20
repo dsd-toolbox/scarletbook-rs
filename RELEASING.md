@@ -138,11 +138,11 @@ release-preparation commit's CI has finished, that commit's checks end `cancelle
 
 ```sh
 # 1. Re-run main's cancelled CI run for the tagged commit and wait for it to pass.
-gh run list --repo aclater/scarletbook-rs --workflow ci.yml --commit "$(git rev-parse vX.Y.Z^{commit})"
-gh run rerun <ci run id> --repo aclater/scarletbook-rs
-gh run watch <ci run id> --repo aclater/scarletbook-rs --exit-status
+gh run list --repo dsd-toolbox/scarletbook-rs --workflow ci.yml --commit "$(git rev-parse vX.Y.Z^{commit})"
+gh run rerun <ci run id> --repo dsd-toolbox/scarletbook-rs
+gh run watch <ci run id> --repo dsd-toolbox/scarletbook-rs --exit-status
 # 2. Re-run the failed release run; it runs again on the same tag and commit.
-gh run rerun <release run id> --repo aclater/scarletbook-rs
+gh run rerun <release run id> --repo dsd-toolbox/scarletbook-rs
 ```
 
 ## Repository and crates.io settings (issue #341)
@@ -260,7 +260,7 @@ job has published (or skipped) `scarletbook-pcm` and `scarletbook` 0.5.8, since
 `scarletbook-ffi` depends on exactly those versions.
 
 ```sh
-git clone https://github.com/aclater/scarletbook-rs.git
+git clone https://github.com/dsd-toolbox/scarletbook-rs.git
 cd scarletbook-rs
 git checkout v0.5.8
 git status                                   # must be clean: cargo refuses dirty trees
@@ -280,13 +280,13 @@ publishing, so requiring trusted publishing on them is no obstacle.
 
 ```sh
 # Before pushing the tag v0.5.8, or before re-running its failed publish job:
-gh secret set CRATES_IO_BOOTSTRAP_TOKEN --env release --repo aclater/scarletbook-rs
+gh secret set CRATES_IO_BOOTSTRAP_TOKEN --env release --repo dsd-toolbox/scarletbook-rs
 # (paste the token at the prompt)
 
 # Push the tag (or re-run the job: gh run rerun <run id> --failed).
 
 # Right after the publish job has succeeded:
-gh secret delete CRATES_IO_BOOTSTRAP_TOKEN --env release --repo aclater/scarletbook-rs
+gh secret delete CRATES_IO_BOOTSTRAP_TOKEN --env release --repo dsd-toolbox/scarletbook-rs
 ```
 
 ### After either option

@@ -9,8 +9,8 @@ without bound is a security bug.
 
 | Version | Supported |
 |---|---|
-| 1.0.x, the latest patch release ([releases](https://github.com/aclater/scarletbook-rs/releases)) of `scarletbook` and `scarletbook-ffi` | yes |
-| `scarletbook-pcm` 0.7.0, the version 1.0.x depends on | no; frozen at 0.7.0, decommissioned ([#398](https://github.com/aclater/scarletbook-rs/issues/398)); no fixes or releases |
+| 1.0.x, the latest patch release ([releases](https://github.com/dsd-toolbox/scarletbook-rs/releases)) of `scarletbook` and `scarletbook-ffi` | yes |
+| `scarletbook-pcm` 0.7.0, the version 1.0.x depends on | no; frozen at 0.7.0, decommissioned ([#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)); no fixes or releases |
 | `main` | yes |
 | earlier 1.0.x releases, and every 0.x release | no; please check the latest 1.0.x release first |
 
@@ -20,7 +20,7 @@ without bound is a security bug.
 ## Reporting a vulnerability
 
 Please report it privately through GitHub's private vulnerability reporting:
-<https://github.com/aclater/scarletbook-rs/security/advisories/new>.
+<https://github.com/dsd-toolbox/scarletbook-rs/security/advisories/new>.
 
 Do not open a public issue or pull request for it. Include what you can of the following:
 the version or commit, the image or input that triggers it (a minimal one if possible),

@@ -11,7 +11,7 @@ Using the `scarletbook` crate from Rust. For C and other languages, see the
 
 The crates are on crates.io: [`scarletbook`](https://crates.io/crates/scarletbook) (the
 reader), [`scarletbook-pcm`](https://crates.io/crates/scarletbook-pcm) (DSD to PCM;
-decommissioned ([#398](https://github.com/aclater/scarletbook-rs/issues/398)): frozen at 0.7.0
+decommissioned ([#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)): frozen at 0.7.0
 on crates.io, no further releases; consumers convert DSD to PCM in their own crate instead) and
 [`scarletbook-ffi`](https://crates.io/crates/scarletbook-ffi) (the C ABI, from 0.5.8, for Rust programs
 that build the C library themselves; C users take the [release assets](releases.md#release-assets)).
@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 **Byte stability.** `scarletbook-pcm` is decommissioned
-([#398](https://github.com/aclater/scarletbook-rs/issues/398)): frozen at 0.7.0 on crates.io,
+([#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)): frozen at 0.7.0 on crates.io,
 no further releases (outside the 1.0 freeze, see [Stability](stability.md#stability)). So the
 PCM bytes that `scarletbook-pcm` (and the C library's `sb_pcm_*`) produce stay those of 0.7.0;
 the decoded DSD bytes are fixed by the specification. A plain `scarletbook-pcm = "0.7"`
@@ -158,7 +158,7 @@ sequential loop gains nothing over one file. Workers gain on real storage, in tw
 Workers reading speculatively with no verifying pass are a speed figure only: nothing
 establishes their bytes, and matching hashes on some images don't. The `scarletbook::output`
 documentation has the code for each form. The figures are on
-[#202](https://github.com/aclater/scarletbook-rs/issues/202): they come from one machine, so
+[#202](https://github.com/dsd-toolbox/scarletbook-rs/issues/202): they come from one machine, so
 measure on yours.
 
 ### Seeking within an area

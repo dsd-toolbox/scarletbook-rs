@@ -35,7 +35,12 @@ jobs:
       # Only http and https are fetched; links inside the repository are linkcheck.py's.
       # Left out, each on purpose:
       # - corpus/README.md: sacd-spec's copy, left out as in linkcheck.py;
-      # - the walled repositories (CLEANROOM.md): never fetched, should a link to one appear;
+      # - the walled repositories (CLEANROOM.md): never fetched, should a link to one appear.
+      #   Everything under the aclater and dsd-toolbox accounts is left out (github.com, its
+      #   raw/API hosts, github.io), as is any URL naming pysacd, sacdfs or dsd-toolbox, since
+      #   the consumers there cannot be listed from this side. The --include carve-out then
+      #   brings back exactly this repository and sacd-spec, under either owner (#529); in
+      #   lychee an --include match takes precedence over every --exclude;
       # - ACM (10.1145), Oxford Academic (10.1093), Wiley (10.1002) and SIAM (10.1137) DOIs:
       #   their publishers answer automated clients with 403 Forbidden whatever the link
       #   (docs/provenance/EVIDENCE.md cites many; Wiley and SIAM added after #454);
@@ -59,8 +64,10 @@ jobs:
             --scheme https --scheme http
             --exclude-all-private
             --exclude-path 'corpus/README\.md$'
-            --exclude '^https?://github\.com/aclater/(sacd|dsd-toolbox|sacdfs|pysacd|beets-pysacd)([/?#]|$)'
+            --exclude '^https?://([a-z0-9-]+\.)*github(usercontent)?\.com/(repos/)?(aclater|dsd-toolbox)([/?#]|$)'
+            --exclude '^https?://(aclater|dsd-toolbox)\.github\.io([/?#:]|$)'
             --exclude '(pysacd|sacdfs|dsd-toolbox)'
+            --include '^https://(github\.com|raw\.githubusercontent\.com)/(aclater|dsd-toolbox)/(scarletbook-rs|sacd-spec)(\.git)?([/?#]|$)'
             --exclude '^https://doi\.org/10\.(1145|1093|1002|1137)/'
             --exclude '^http://www\.concentric\.net/~Ttwang/tech/inthash\.htm$'
             --exclude '^https://web\.archive\.org/cdx/search/cdx$'

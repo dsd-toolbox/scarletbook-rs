@@ -9,7 +9,7 @@ how the crates' versions move, and the minimum supported Rust version.
 ## Stability
 
 1.0.0 freezes the interface: it is the 0.7 interface, with no API or ABI change
-([#39](https://github.com/aclater/scarletbook-rs/issues/39)). From 1.0.0, the Rust API of
+([#39](https://github.com/dsd-toolbox/scarletbook-rs/issues/39)). From 1.0.0, the Rust API of
 `scarletbook` and the C ABI of `scarletbook-ffi` follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html): they stay compatible within a major
 version, by the rules of
@@ -24,7 +24,7 @@ The C library keeps `SB_ABI_VERSION` 2 and the library names `libscarletbook_ffi
 in [ABI compatibility](c-abi.md#abi-compatibility).
 
 `scarletbook-pcm` is outside this promise and not part of the 1.0 freeze. It is
-decommissioned ([#398](https://github.com/aclater/scarletbook-rs/issues/398)): frozen at 0.7.0
+decommissioned ([#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)): frozen at 0.7.0
 on crates.io, no further releases. DSD-to-PCM conversion moves to its consumers, who convert
 in their own crate instead. The `sb_pcm_*` functions of the C library, which wrap it, are
 deprecated from scarletbook-ffi 1.1.0 but are part of ABI 2 and stay in it.
@@ -45,9 +45,9 @@ Not covered:
 
 `scarletbook`, `scarletbook-ffi` and the unpublished crates share the workspace version, so a
 breaking change in one raises the version of them all, including crates that did not change
-([#39](https://github.com/aclater/scarletbook-rs/issues/39), owner decision of 2026-11-06).
+([#39](https://github.com/dsd-toolbox/scarletbook-rs/issues/39), owner decision of 2026-11-06).
 `scarletbook-pcm` is the exception from 1.0.0: it keeps its own version, 0.7.0, outside the
-freeze. It is decommissioned ([#398](https://github.com/aclater/scarletbook-rs/issues/398)):
+freeze. It is decommissioned ([#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)):
 frozen at 0.7.0 on crates.io, no further releases, so no release publishes it again.
 
 ## Minimum supported Rust version

@@ -108,7 +108,7 @@ pub use dst::{DstDecoder, DstError};
 pub use error::{EditedMasterCheck, Error, ErrorClass, OutputRefusal, Slot, Warning, WarningCode};
 pub use image::{Image, ImageOptions, MASTER_TOC_LSN, SECTOR_SIZE, SectorFormat};
 pub use read_at::{ReadAt, ReadAtReader};
-pub use rewrite::{TextEdit, TextRewritePlan, TextRewriteRefusal, TextTarget};
+pub use rewrite::{TextEdit, TextRewriteFailure, TextRewritePlan, TextRewriteRefusal, TextTarget};
 pub use seek::{
     AreaIndex, IndexOptions, ResumedFrom, SeekEvent, SeekPolicy, Speculation, SpeculativeOptions, Suspect,
 };
@@ -218,6 +218,9 @@ const _: () = {
     both::<rewrite::FieldPlan>();
     both::<rewrite::SectorWrite<'_>>();
     both::<rewrite::TextRewritePlan>();
+    both::<rewrite::CopyOptions>();
+    both::<rewrite::VerifyProblem>();
+    both::<rewrite::TextRewriteFailure>();
 
     // Seeking.
     both::<AreaIndex>();

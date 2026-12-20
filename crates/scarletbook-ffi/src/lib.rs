@@ -813,6 +813,9 @@ impl From<Error> for Failure {
             // No C call plans a text rewrite (#526 is Rust only); its class's status, should
             // one ever reach here.
             Error::TextRewriteRefused(_) => SbStatus::InvalidArgument,
+            // Nor applies one: its class's status (I/O for a failed verify, otherwise the
+            // caller's request).
+            Error::TextRewriteFailed(_) => class_status(e.class()),
             _ => class_status(e.class()),
         };
         Failure(status, e.to_string())

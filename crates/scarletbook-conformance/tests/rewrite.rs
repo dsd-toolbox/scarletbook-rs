@@ -4,15 +4,15 @@
 //! specification 9), checked against the plan of a rewrite.
 //!
 //! A plan writes nothing. Its outcome, refusal detail, changed LSNs and channel counts are
-//! compared as they are; for `output_sha256`, the plan's sector writes are applied to a copy
-//! of the image in memory, which is hashed and read back. Writing a file is not part of
-//! the plan (#526, later steps).
+//! compared as they are. For `output_sha256`, the plan is applied to a new file through
+//! the library's write path (`TextRewritePlan::apply_to_copy`, which verifies it), and
+//! that file is hashed and read back.
 
-use std::fs;
-use std::io::Cursor;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
 
-use scarletbook::rewrite::{TextEdit, TextRewritePlan, TextRewriteRefusal, TextTarget};
+use scarletbook::rewrite::{CopyOptions, TextEdit, TextRewritePlan, TextRewriteRefusal, TextTarget};
 use scarletbook::toc::{AreaTextItem, DiscTextItem, TrackTextItem};
 use scarletbook::{Disc, Error, Slot};
 use scarletbook_conformance::{corpus_dir, sha256_hex};
@@ -53,7 +53,16 @@ fn target_json(t: TextTarget) -> Value {
     }
 }
 
-fn check_plan(case: &Value, image: &[u8], plan: &TextRewritePlan, fails: &mut Vec<String>) {
+/// A directory of its own for the written images, removed when dropped.
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn check_plan(case: &Value, input: &Path, out_dir: &Path, plan: &TextRewritePlan, fails: &mut Vec<String>) {
     let expected = &case["expected"];
     let lsns: Vec<u64> = plan.changed_lsns();
     if json!(lsns) != expected["changed_lsns"] {
@@ -76,19 +85,22 @@ fn check_plan(case: &Value, image: &[u8], plan: &TextRewritePlan, fails: &mut Ve
     if report != expected["report"] {
         fails.push(format!("report {report}, expected {}", expected["report"]));
     }
-    // The plan's sectors applied to a copy: the whole image's hash, and the edits read back.
-    let mut out = image.to_vec();
-    for w in plan.sector_writes() {
-        let at = w.offset as usize;
-        out[at..at + w.data.len()].copy_from_slice(w.data);
+    // The plan written to a new file, as a caller writes it: the file's hash, and the
+    // edits read back from it.
+    let output = out_dir.join(format!("{}.iso", case["id"].as_str().unwrap()));
+    if let Err(e) = plan.apply_to_copy(input, &output, CopyOptions::new()) {
+        return fails.push(format!("the plan was not applied: {e}"));
     }
-    let hash = sha256_hex(&out);
+    let hash = sha256_hex(&fs::read(&output).unwrap());
     if expected["output_sha256"].as_str() != Some(hash.as_str()) {
         fails.push(format!("output SHA-256 {hash}, expected {}", expected["output_sha256"]));
     }
-    let disc = match Disc::open(Cursor::new(out)) {
+    if fs::read(input).map(|b| sha256_hex(&b)).ok().as_deref() != case["input_sha256"].as_str() {
+        fails.push("the input image was changed".into());
+    }
+    let disc = match Disc::open(BufReader::new(File::open(&output).unwrap())) {
         Ok(d) => d,
-        Err(e) => return fails.push(format!("the planned image does not open: {e}")),
+        Err(e) => return fails.push(format!("the written image does not open: {e}")),
     };
     for edit in case["request"].as_array().unwrap() {
         let value = edit["value"].as_str().unwrap();
@@ -148,9 +160,10 @@ fn check_refusal(case: &Value, r: &TextRewriteRefusal, fails: &mut Vec<String>) 
     }
 }
 
-fn check_case(root: &Path, case: &Value) -> Vec<String> {
+fn check_case(root: &Path, out_dir: &Path, case: &Value) -> Vec<String> {
     let mut fails = Vec::new();
-    let image = fs::read(root.join(case["input"].as_str().unwrap())).unwrap();
+    let input = root.join(case["input"].as_str().unwrap());
+    let image = fs::read(&input).unwrap();
     if case["input_sha256"].as_str() != Some(sha256_hex(&image).as_str()) {
         return vec!["image SHA-256 does not match the manifest".into()];
     }
@@ -160,9 +173,9 @@ fn check_case(root: &Path, case: &Value) -> Vec<String> {
         .iter()
         .map(|e| TextEdit::new(target(e), e["value"].as_str().unwrap()))
         .collect();
-    let mut disc = Disc::open(Cursor::new(image.clone())).unwrap();
+    let mut disc = Disc::open(BufReader::new(File::open(&input).unwrap())).unwrap();
     match (case["expected"]["outcome"].as_str(), disc.plan_text_rewrite(&edits)) {
-        (Some("ok"), Ok(plan)) => check_plan(case, &image, &plan, &mut fails),
+        (Some("ok"), Ok(plan)) => check_plan(case, &input, out_dir, &plan, &mut fails),
         (Some("refuse"), Err(Error::TextRewriteRefused(r))) => check_refusal(case, &r, &mut fails),
         (outcome, got) => {
             fails.push(format!("expected {outcome:?} {}, got {got:?}", case["expected"]["error"]))
@@ -180,10 +193,14 @@ fn rewrite_corpus() {
     let cases = manifest["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 17, "unexpected case count");
     let root = dir.join("..");
+    let out =
+        TempDir(std::env::temp_dir().join(format!("scarletbook-rewrite-corpus-{}", std::process::id())));
+    let _ = fs::remove_dir_all(&out.0);
+    fs::create_dir_all(&out.0).unwrap();
     let mut failed = Vec::new();
     for case in cases {
         let id = case["id"].as_str().unwrap_or("?");
-        let fails = check_case(&root, case);
+        let fails = check_case(&root, &out.0, case);
         if !fails.is_empty() {
             eprintln!("FAIL {id}:");
             for f in &fails {
@@ -195,4 +212,6 @@ fn rewrite_corpus() {
     let ok = cases.iter().filter(|c| c["expected"]["outcome"] == "ok").count();
     assert_eq!(ok, 7);
     assert!(failed.is_empty(), "{} of {} cases failed: {failed:?}", failed.len(), cases.len());
+    // One image per case that is applied, and no temporary file.
+    assert_eq!(fs::read_dir(&out.0).unwrap().count(), ok, "files left in the output directory");
 }

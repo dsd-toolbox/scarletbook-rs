@@ -159,6 +159,13 @@ pub enum Error {
     /// [`ErrorClass::Usage`].
     #[error("text rewrite refused: {0}")]
     TextRewriteRefused(Box<crate::rewrite::TextRewriteRefusal>),
+    /// A text rewrite plan was not applied: the image changed since it was planned, the
+    /// target exists or is the source, or the result failed its verify (specification 9,
+    /// 9.9 item 5); see [`TextRewriteFailure`](crate::rewrite::TextRewriteFailure). No
+    /// target is left behind. [`Error::code`] gives no code for it; its class is
+    /// [`ErrorClass::Io`] for a failed verify, [`ErrorClass::Usage`] otherwise.
+    #[error("text rewrite not applied: {0}")]
+    TextRewriteFailed(Box<crate::rewrite::TextRewriteFailure>),
 }
 
 /// Why an output file can't be written ([`Error::OutputRefused`]).
@@ -250,7 +257,8 @@ impl Error {
             | Error::Cancelled
             | Error::OutputRefused(_)
             | Error::SectorUnreadable { .. }
-            | Error::TextRewriteRefused(_) => {
+            | Error::TextRewriteRefused(_)
+            | Error::TextRewriteFailed(_) => {
                 return None;
             }
         })
@@ -275,6 +283,10 @@ impl Error {
             | Error::InvalidArgument(_)
             | Error::OutputRefused(_)
             | Error::TextRewriteRefused(_) => ErrorClass::Usage,
+            Error::TextRewriteFailed(f) => match **f {
+                crate::rewrite::TextRewriteFailure::VerifyFailed { .. } => ErrorClass::Io,
+                _ => ErrorClass::Usage,
+            },
             Error::Io(_) | Error::SectorUnreadable { .. } => ErrorClass::Io,
             Error::Cancelled => ErrorClass::Cancelled,
         }

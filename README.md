@@ -26,7 +26,8 @@ licensed reader, written only from the specifications and conformance corpus of
 | Windows 10 or later, x86_64 | Rust: the crates, tested in CI. C: the `x86_64-pc-windows-gnu` archive, for a UCRT MinGW-w64 GCC; tested in CI. | [Rust](docs/rust.md), [C](docs/c-abi.md), [assets](docs/releases.md#release-assets) |
 | 32-bit x86 (i686) | Rust only: the crates, built from source; no C archive. CI runs the core, PCM and corpus tests on `i686-unknown-linux-musl` (Pentium 4 and Atom baselines). | [Rust](docs/rust.md) |
 
-Performance figures are measured on an AMD Ryzen 9 3950X (Zen 2); see
+Performance figures from 1.4.0 on are measured on an AMD Ryzen 9 5950X (Zen 3), and earlier ones on
+an AMD Ryzen 9 3950X (Zen 2); see
 [Performance and benchmarks](docs/performance.md).
 
 ## Quick start

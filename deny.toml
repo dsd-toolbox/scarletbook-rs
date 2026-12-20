@@ -11,7 +11,11 @@ allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 
 [bans]
-multiple-versions = "warn"
+multiple-versions = "deny"
+# One entry per duplicate we cannot avoid, each with its reason (CONTRIBUTING, "Checks").
+skip = [
+    { crate = "syn@2.0.119", reason = "dev-dependencies only: zerocopy-derive (via zerocopy, pulled in by half under criterion, and by ppv-lite86 under proptest) still uses syn 2; goes when zerocopy-derive moves to syn 3" },
+]
 wildcards = "deny"
 allow-wildcard-paths = true
 

@@ -5,7 +5,7 @@
 
 0.6.0 is the release that changes the interface before it is frozen for 1.0: one migration, then
 one consumer cycle, then 1.0.0 with no further API change
-([#39](https://github.com/aclater/scarletbook-rs/issues/39), owner decision of 2026-11-06). This
+([#39](https://github.com/dsd-toolbox/scarletbook-rs/issues/39), owner decision of 2026-11-06). This
 page gives a short before-and-after for each change, so that a consumer can move item by item.
 
 Where it can, 0.6.0 deprecates the old name instead of removing it, and the removal follows
@@ -15,7 +15,7 @@ on 0.6.0 still has that entry to act on.
 ## Rust API
 
 The audit's item numbers are in
-[#39](https://github.com/aclater/scarletbook-rs/issues/39#issuecomment-6556073930).
+[#39](https://github.com/dsd-toolbox/scarletbook-rs/issues/39#issuecomment-6556073930).
 
 ### M1. TOC structs are `#[non_exhaustive]`
 

@@ -7,7 +7,7 @@ welcome. Security problems go through [SECURITY.md](SECURITY.md), not public iss
 
 scarletbook-rs is a clean-room implementation: every behaviour comes from the
 specifications and conformance corpus of
-[aclater/sacd-spec](https://github.com/aclater/sacd-spec), and nothing else about SACD or
+[dsd-toolbox/sacd-spec](https://github.com/dsd-toolbox/sacd-spec), and nothing else about SACD or
 DST. [CLEANROOM.md](CLEANROOM.md) is the record of how it was written. A contribution that
 breaks the rule cannot be accepted, however good it is, so please read this section before
 you start.
@@ -16,7 +16,7 @@ By opening a pull request you confirm that, for the work in it, you followed the
 They summarise CLEANROOM.md ("Rules followed", "General references consulted" with the
 owner's decision B, and "Patent hygiene"); if the two ever disagree, CLEANROOM.md governs.
 
-- **SACD/DST sources.** The only SACD/DST material you consulted is `aclater/sacd-spec`:
+- **SACD/DST sources.** The only SACD/DST material you consulted is `dsd-toolbox/sacd-spec`:
   its specifications, the charset tables, the conformance corpus and its README, and its
   `PROVENANCE.md`.
 - **No implementations.** You did not read, search for, fetch or install the source of any
@@ -47,7 +47,7 @@ read that describes it; sources published before 2006 are preferred, and a techn
 earliest source is from 2006 or later is flagged in "Patent hygiene" for review.
 
 If the specification is ambiguous or incomplete, do not guess and do not look at how
-another reader does it. Open an issue on `aclater/sacd-spec`, mark the affected code with
+another reader does it. Open an issue on `dsd-toolbox/sacd-spec`, mark the affected code with
 a `TODO` that names the issue, and carry on with the rest.
 
 ## Issues

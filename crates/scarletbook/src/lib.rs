@@ -2,7 +2,7 @@
 
 //! A clean-room reader for Super Audio CD (Scarletbook) disc images.
 //!
-//! Written only from the specifications of `aclater/sacd-spec`; section numbers in the
+//! Written only from the specifications of `dsd-toolbox/sacd-spec`; section numbers in the
 //! documentation refer to them. Every value read from an image is treated as hostile:
 //! no input makes this crate panic, loop without bound or allocate without bound.
 //!

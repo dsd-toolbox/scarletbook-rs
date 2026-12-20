@@ -267,7 +267,7 @@ starts near its first frame too; unlike the extension calls above they don't sto
 ### DSD to PCM
 
 `scarletbook-pcm` is decommissioned
-([#398](https://github.com/aclater/scarletbook-rs/issues/398)): frozen at 0.7.0 on crates.io,
+([#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)): frozen at 0.7.0 on crates.io,
 no further releases. The `sb_pcm_*` functions, which wrap it, are deprecated from
 scarletbook-ffi 1.1.0: the header declares them with `SB_DEPRECATED`, so C and C++ compilers
 warn where they are called (define `SB_DEPRECATED(msg)` as nothing to silence it). They keep
@@ -377,7 +377,7 @@ that name:
 
 ## ABI compatibility
 
-**ABI 2 is the 1.0 ABI** ([#39](https://github.com/aclater/scarletbook-rs/issues/39), owner
+**ABI 2 is the 1.0 ABI** ([#39](https://github.com/dsd-toolbox/scarletbook-rs/issues/39), owner
 decision of 2026-11-06). 1.0.0 has `SB_ABI_VERSION` 2, and no ABI 3 is planned: no planned
 work needs an ABI 2 struct to grow, because new data comes through new functions and types. On
 Linux and macOS the shared library is named after this number (see [Linking](#linking)), so

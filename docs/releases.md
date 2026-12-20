@@ -10,7 +10,7 @@ program and the benchmark kit. The crates are published to crates.io by the same
 workflow, with crates.io trusted publishing, only after all of its checks have passed
 ([RELEASING.md](../RELEASING.md)); a crate whose version is already on crates.io
 (`scarletbook-pcm`, decommissioned and frozen at 0.7.0,
-[#398](https://github.com/aclater/scarletbook-rs/issues/398)) is not published again. What changed in each release
+[#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)) is not published again. What changed in each release
 is in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Release assets

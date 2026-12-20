@@ -159,13 +159,11 @@ fn apply_in_place_refusals_write_nothing() {
     let r = p.apply_in_place(dir.path("none.iso"), InPlaceOptions::new());
     assert!(matches!(r, Err(Error::Io(_))), "{r:?}");
     fs::write(&path, &img).unwrap();
-    let r = p.apply_in_place(&path, InPlaceOptions::new().with_undo_path(dir.0.join("..")));
-    assert!(
-        matches!(&r, Err(Error::TextRewriteFailed(f)) if matches!(**f, TextRewriteFailure::UndoRecordExists { .. })),
-        "{r:?}"
-    );
-    let r = p.apply_in_place(&path, InPlaceOptions::new().with_undo_path(dir.path("x").join("..")));
-    assert!(matches!(r, Err(Error::InvalidArgument(_))), "{r:?}");
+    // Refused on every system, whether the path resolves to an existing directory or not.
+    for undo in [dir.0.join(".."), dir.path("x").join("..")] {
+        let r = p.apply_in_place(&path, InPlaceOptions::new().with_undo_path(&undo));
+        assert!(matches!(r, Err(Error::InvalidArgument(_))), "{undo:?}: {r:?}");
+    }
     assert!(fs::read(&path).unwrap() == img);
     assert_eq!(dir.names(), ["disc.iso"]);
 }

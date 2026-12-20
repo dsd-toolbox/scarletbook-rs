@@ -479,6 +479,11 @@ impl TextRewritePlan {
     pub fn apply_in_place(&self, image: impl AsRef<Path>, options: InPlaceOptions) -> Result<PathBuf, Error> {
         let image = image.as_ref();
         let undo = options.undo_path.unwrap_or_else(|| InPlaceOptions::default_undo_path(image));
+        // Before the existence check: a path ending in `..` may name an existing directory
+        // on one system and nothing on another.
+        if undo.file_name().is_none() {
+            return Err(Error::InvalidArgument("the undo record path has no file name"));
+        }
         if fs::symlink_metadata(&undo).is_ok() {
             return Err(TextRewriteFailure::UndoRecordExists { path: undo }.into());
         }

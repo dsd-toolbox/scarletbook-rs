@@ -18,8 +18,8 @@ from 0.5.8).
 - **Who it's for:** applications that already stop their other work with one shared `Arc<AtomicBool>`. `Disc::cancel_token()`, `cancel()` and `withdraw()` work as before; a disc opened with a caller's token shares that token with its `share`s and clones, as before.
 - **What a cancelled read does** is unchanged: it returns `Error::Cancelled`, distinct from I/O and damage errors, within at most 32 more sectors (or one bounded read), and the cursor continues once the flag is cleared. The library writes only into the `Write` you give it, so writing to a temporary file and renaming it on success stays with the caller.
 - **Also:** the loudspeaker-layout documentation now says, for each channel count 1 to 6, whether a disc can declare a layout at all (1, 3 and 4 channels never do; #519, #524). Three refactors of the seek search with no change in behaviour (#506, #507, #510), and more tests from the mutation-testing work (#465).
-- **Checked against 1.3.4:** SEMVER_PLACEHOLDER
-- **Speed:** TABLE_PLACEHOLDER
+- **Checked against 1.3.4:** `cargo semver-checks` (minor release type) finds nothing that needs a major bump for scarletbook or scarletbook-ffi; the C ABI matches `abi/abi-2.txt` (`SB_ABI_VERSION` 2).
+- **Speed:** 1.4.0 against 1.3.4 on the Zen 3 benchmark host (Ryzen 9 5950X): every case gave identical output, and DST medians are within 1 % (B/A 0.992–1.001). The host was busy during that run, so its ranges are wide. The only change on the read path, #525, measured within 0.2 % for DST on a quiet host. Both tables, the load figures, and what is not measured are in `benchmarks/RESULTS.md`.
 
 ### Added
 

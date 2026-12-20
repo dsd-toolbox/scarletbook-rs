@@ -155,7 +155,12 @@ Never run the two crates in one command: feature unification would turn on `para
 both. On pull requests that change a crate, CI runs the short slices: `scarletbook-ffi`'s
 tests and a few of the core crate's. The core crate's full tests and the dispatch modules'
 wrappers run on every push to `main` and nightly (`.github/workflows/miri-full.yml`). If you
-changed dependencies, also run `cargo deny check`. If you changed any Markdown, run CI's
+changed dependencies, also run `cargo deny check`. A second version of a crate fails it
+(`multiple-versions = "deny"`, #522). First try to remove the duplicate: align the
+dependency requirements, or `cargo update -p <crate>` so one version satisfies both. If it
+can't go yet, add `{ crate = "name@version", reason = "..." }` to `skip` in `deny.toml`, saying
+which dependency pulls that version in and when it can go; drop the entry once it has. If you
+changed any Markdown, run CI's
 `link-check`, which checks relative links and anchors offline:
 `python3 -I .github/scripts/linkcheck.py`. The minimum supported Rust version is 1.85;
 [docs/stability.md](docs/stability.md#minimum-supported-rust-version) says when it can rise.

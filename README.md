@@ -1,7 +1,7 @@
 # scarletbook
 
 [![CI](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/aclater/scarletbook-rs/graph/badge.svg)](https://codecov.io/gh/aclater/scarletbook-rs)
+[![Coverage](https://codecov.io/gh/dsd-toolbox/scarletbook-rs/graph/badge.svg)](https://codecov.io/gh/dsd-toolbox/scarletbook-rs)
 [![CodeQL](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/dsd-toolbox/scarletbook-rs/actions/workflows/codeql.yml)
 [![Licence: MIT OR Apache-2.0](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue.svg)](#licence-and-credits)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-blue.svg)](docs/stability.md#minimum-supported-rust-version)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Rewriting descriptive text in place (specification 9): the plan.
+//! Rewriting descriptive text in place (specification 9): the plan, and applying it to a
+//! new copy of the image.
 //!
 //! A rewrite changes the text of the first text channel (9.8) in the stored copies of its
 //! containers, and nothing else: the disc text (`SACDText`, specification 2, 2.5.4), an
@@ -10,9 +11,14 @@
 //! This module **plans** a rewrite (9.1 item 5): [`plan`] (or [`Disc::plan_text_rewrite`])
 //! checks a request against every rule of 9.2 to 9.8 and returns either a
 //! [`TextRewritePlan`] or the one refusal of 9.10 that applies, as
-//! [`Error::TextRewriteRefused`]. **It never writes.** The plan holds the bytes each stored
-//! copy would get ([`TextRewritePlan::sector_writes`]), how full each container would be,
-//! and the text channel counts to show the user (9.8 item 3).
+//! [`Error::TextRewriteRefused`]. **Planning never writes.** The plan holds the bytes each
+//! stored copy would get ([`TextRewritePlan::sector_writes`]), how full each container would
+//! be, and the text channel counts to show the user (9.8 item 3).
+//!
+//! [`TextRewritePlan::apply_to_copy`] then writes the rewritten image to a **new file**,
+//! leaving the source as it is, and verifies it (9.9 item 5) before it takes the target's
+//! name: see [Applying a plan](TextRewritePlan#applying-a-plan). Applying in place is not
+//! offered.
 //!
 //! ```no_run
 //! # fn main() -> Result<(), scarletbook::Error> {
@@ -61,6 +67,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::io::{Read, Seek};
+
+mod apply;
+pub use apply::{CopyOptions, TextRewriteFailure, VerifyProblem};
 
 use crate::Disc;
 use crate::error::{Error, Slot};
@@ -486,6 +495,7 @@ impl ContainerPlan {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldPlan {
     target: TextTarget,
+    value: String,
     before: Option<Vec<u8>>,
     after: Option<Vec<u8>>,
 }
@@ -508,6 +518,11 @@ impl FieldPlan {
         self.after.as_deref()
     }
 
+    /// The requested value; empty if the edit removes the item.
+    pub fn value(&self) -> &str {
+        &self.value
+    }
+
     /// Whether the item's text bytes stay as they are.
     pub fn is_unchanged(&self) -> bool {
         self.before == self.after
@@ -525,6 +540,8 @@ pub struct SectorWrite<'a> {
     pub offset: u64,
     /// The 2048 bytes.
     pub data: &'a [u8],
+    /// The 2048 bytes stored there when planned ([`ContainerPlan::original`]).
+    pub original: &'a [u8],
 }
 
 /// A planned text rewrite that passed every check of specification 9 ([`plan`]).
@@ -532,6 +549,43 @@ pub struct SectorWrite<'a> {
 /// It lists every edited container with the sector it gets in each stored copy, every
 /// edit with its encoded bytes, and the text channel counts of 9.8 item 3. Nothing has
 /// been written.
+///
+/// # Applying a plan
+///
+/// [`TextRewritePlan::apply_to_copy`] writes the rewritten image to a new file and leaves
+/// the source as it is:
+///
+/// 1. It refuses if the target exists, unless [`CopyOptions::with_overwrite`] allows it,
+///    and always if the target is the source file.
+/// 2. It reads every sector the plan writes from the source and compares it with the bytes
+///    planned over ([`SectorWrite::original`]), and the source's length with
+///    [`TextRewritePlan::image_len`]. If anything differs, the image changed since it was
+///    planned, and nothing is written ([`TextRewriteFailure::SourceChanged`]).
+/// 3. It copies the source to a new temporary file in the target's directory, compares
+///    the copied sectors with the plan again, writes the plan's sectors over them
+///    ([`TextRewritePlan::sector_writes`]), and syncs the file to storage.
+/// 4. It verifies the temporary file, re-opened by its path ([`TextRewritePlan::verify`],
+///    specification 9, 9.9 item 5).
+/// 5. It renames the temporary file to the target, replacing an existing target only with
+///    the overwrite option, and syncs the directory (on Unix).
+///
+/// Any failure removes the temporary file, so the target is never a partial or unverified
+/// image: it is either absent (or, with the overwrite option, the file it was before), or
+/// the verified result. [`TextRewritePlan::write_copy`] is steps 2 and 3 for any reader and
+/// writer, without the temporary file and the rename.
+///
+/// ```no_run
+/// # fn main() -> Result<(), scarletbook::Error> {
+/// use scarletbook::rewrite::{CopyOptions, TextEdit, TextTarget};
+/// use scarletbook::toc::DiscTextItem;
+/// use scarletbook::Disc;
+///
+/// let mut disc = Disc::open(std::io::BufReader::new(std::fs::File::open("disc.iso")?))?;
+/// let plan = disc.plan_text_rewrite(&[TextEdit::new(TextTarget::Disc(DiscTextItem::AlbumTitle), "Corrected")])?;
+/// plan.apply_to_copy("disc.iso", "disc-edited.iso", CopyOptions::new())?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextRewritePlan {
     format: SectorFormat,
@@ -540,6 +594,9 @@ pub struct TextRewritePlan {
     areas: Vec<AreaChannels>,
     containers: Vec<ContainerPlan>,
     fields: Vec<FieldPlan>,
+    /// The track count of each slot's area when planned, `None` if the slot yields none
+    /// (in [`Slot::ALL`] order), for the verify (9.9 item 5).
+    track_counts: [Option<usize>; 2],
 }
 
 impl TextRewritePlan {
@@ -599,6 +656,7 @@ impl TextRewritePlan {
                     lsn,
                     offset: lsn.saturating_mul(p).saturating_add(d),
                     data: &c.packed,
+                    original: &c.original,
                 })
             })
             .collect();
@@ -849,6 +907,7 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         }));
         fields.push(FieldPlan {
             target: e.target,
+            value: e.value.clone(),
             before: None,
             after: (!e.value.is_empty()).then_some(bytes),
         });
@@ -948,6 +1007,7 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
             .collect(),
         containers,
         fields,
+        track_counts: Slot::ALL.map(|slot| toc.area(slot).map(|a| a.tracks.len())),
     })
 }
 

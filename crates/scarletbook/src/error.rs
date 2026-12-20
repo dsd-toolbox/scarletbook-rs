@@ -152,6 +152,13 @@ pub enum Error {
         /// The first unreadable sector met.
         lsn: u64,
     },
+    /// A text rewrite is refused (specification 9, 9.10), with the refusal's detail; its
+    /// code is [`TextRewriteRefusal::code`](crate::rewrite::TextRewriteRefusal::code).
+    /// Nothing was written. Like [`Error::OutputRefused`], it is not an outcome of the
+    /// image as a reader reads it: [`Error::code`] gives no code for it, and its class is
+    /// [`ErrorClass::Usage`].
+    #[error("text rewrite refused: {0}")]
+    TextRewriteRefused(Box<crate::rewrite::TextRewriteRefusal>),
 }
 
 /// Why an output file can't be written ([`Error::OutputRefused`]).
@@ -242,7 +249,8 @@ impl Error {
             | Error::Io(_)
             | Error::Cancelled
             | Error::OutputRefused(_)
-            | Error::SectorUnreadable { .. } => {
+            | Error::SectorUnreadable { .. }
+            | Error::TextRewriteRefused(_) => {
                 return None;
             }
         })
@@ -265,7 +273,8 @@ impl Error {
             | Error::SectorRangeInvalid { .. }
             | Error::DstLanesInvalid { .. }
             | Error::InvalidArgument(_)
-            | Error::OutputRefused(_) => ErrorClass::Usage,
+            | Error::OutputRefused(_)
+            | Error::TextRewriteRefused(_) => ErrorClass::Usage,
             Error::Io(_) | Error::SectorUnreadable { .. } => ErrorClass::Io,
             Error::Cancelled => ErrorClass::Cancelled,
         }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Rewriting descriptive text in place (specification 9): the plan, and applying it to a
-//! new copy of the image.
+//! Rewriting descriptive text in place (specification 9): the plan, applying it to a new
+//! copy of the image, and applying it in place with an undo record.
 //!
 //! A rewrite changes the text of the first text channel (9.8) in the stored copies of its
 //! containers, and nothing else: the disc text (`SACDText`, specification 2, 2.5.4), an
@@ -17,8 +17,12 @@
 //!
 //! [`TextRewritePlan::apply_to_copy`] then writes the rewritten image to a **new file**,
 //! leaving the source as it is, and verifies it (9.9 item 5) before it takes the target's
-//! name: see [Applying a plan](TextRewritePlan#applying-a-plan). Applying in place is not
-//! offered.
+//! name: see [Applying a plan](TextRewritePlan#applying-a-plan).
+//!
+//! Only when asked for by name, [`TextRewritePlan::apply_in_place`] rewrites the image
+//! file itself, after writing an undo record, and [`restore_from_undo`] puts the image back
+//! from that record, after an interrupted rewrite or to undo a completed one: see [Applying
+//! in place](TextRewritePlan#applying-in-place).
 //!
 //! ```no_run
 //! # fn main() -> Result<(), scarletbook::Error> {
@@ -69,7 +73,9 @@ use std::fmt;
 use std::io::{Read, Seek};
 
 mod apply;
+mod in_place;
 pub use apply::{CopyOptions, TextRewriteFailure, VerifyProblem};
+pub use in_place::{InPlaceCause, InPlaceOptions, UndoRecordProblem, restore_from_undo};
 
 use crate::Disc;
 use crate::error::{Error, Slot};
@@ -586,6 +592,110 @@ pub struct SectorWrite<'a> {
 /// # Ok(())
 /// # }
 /// ```
+///
+/// # Applying in place
+///
+/// [`TextRewritePlan::apply_in_place`] rewrites the image file itself. It is never chosen
+/// by default: it is its own function, which takes [`InPlaceOptions`]. Specification 9
+/// requires that either every planned sector write completes or no partial change is left
+/// (9.9 item 4), and names writing and syncing an undo record before modifying the image
+/// as one way to meet it; this is that way:
+///
+/// 1. It refuses if a file exists at the undo record's path
+///    ([`TextRewriteFailure::UndoRecordExists`]). It reads every sector the plan writes
+///    from the image and compares it with the bytes planned over, and the image's length
+///    with the plan's, as [`apply_to_copy`](TextRewritePlan::apply_to_copy) does. If
+///    anything differs, nothing is written ([`TextRewriteFailure::SourceChanged`]).
+/// 2. It writes the undo record (below) to a temporary file in the record's directory,
+///    syncs it, renames it to the record's path, and syncs the directory (on Unix). The
+///    image has not been touched yet.
+/// 3. It writes the plan's sectors over the image ([`TextRewritePlan::sector_writes`]),
+///    and syncs the image.
+/// 4. It verifies the image, re-opened by its path ([`TextRewritePlan::verify`],
+///    specification 9, 9.9 item 5).
+///
+/// It returns the undo record's path, by default [`InPlaceOptions::default_undo_path`]
+/// (the image's path with `.sbundo` appended), or the one given with
+/// [`InPlaceOptions::with_undo_path`].
+///
+/// **After success, the undo record is kept.** It is the only way back to the original
+/// text, so the library doesn't remove it: remove it once the rewrite is no longer to be
+/// undone. Until then, another in-place rewrite of the image is refused at the same path
+/// (step 1), so a record that may still be needed is never replaced.
+///
+/// **If writing or the verify fails** (step 3 or 4), it restores the image from the undo
+/// record at once, as [`restore_from_undo`] does, then removes the record and returns
+/// [`TextRewriteFailure::RolledBack`] with the cause. If that restore fails too, it
+/// returns [`TextRewriteFailure::RollbackFailed`]; the image may then hold part of the
+/// rewrite, and the record is kept for [`restore_from_undo`].
+///
+/// **If the process stops** during step 3 (a crash, a power cut), the image may hold
+/// part of the rewrite, down to part of a sector, and the complete undo record is on
+/// storage: [`restore_from_undo`] puts the image back. A stop during step 2 leaves the
+/// image untouched, and at most a temporary file named after the record with a leading
+/// `.` and a `.sbtmp` suffix, never a partial record.
+///
+/// No other process may write to the image meanwhile; this is not checked.
+///
+/// ```no_run
+/// # fn main() -> Result<(), scarletbook::Error> {
+/// use scarletbook::rewrite::{self, InPlaceOptions, TextEdit, TextTarget};
+/// use scarletbook::toc::DiscTextItem;
+/// use scarletbook::Disc;
+///
+/// let mut disc = Disc::open(std::io::BufReader::new(std::fs::File::open("disc.iso")?))?;
+/// let plan = disc.plan_text_rewrite(&[TextEdit::new(TextTarget::Disc(DiscTextItem::AlbumTitle), "Corrected")])?;
+/// drop(disc);
+/// let undo = plan.apply_in_place("disc.iso", InPlaceOptions::new())?;
+/// // Later, to undo the rewrite (or after a crash during it):
+/// rewrite::restore_from_undo("disc.iso", &undo)?;
+/// std::fs::remove_file(undo)?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// # The undo record
+///
+/// A small binary file, little-endian, version 1:
+///
+/// | Offset | Size | Field |
+/// |---|---|---|
+/// | 0 | 8 | `SBTXUNDO` |
+/// | 8 | 4 | version, 1 |
+/// | 12 | 1 | sector format: 0 plain (2048 bytes), 1 raw 2054-byte |
+/// | 13 | 3 | 0 |
+/// | 16 | 8 | the image's length in bytes |
+/// | 24 | 4 | sectors `n`, 1 to 64 |
+/// | 28 | 4 | context ranges `c`, 0 to 8 |
+/// | 32 | 8 | FNV-1a (64-bit) of the `n` sectors' original bytes, in order |
+/// | 40 | 8 | FNV-1a (64-bit) of the context sectors (below) |
+/// | 48 | 16 `c` | context ranges: first LSN (8), sector count (8, at most 65 535) |
+/// | | 4104 `n` | by increasing LSN: LSN (8), the sector's original 2048 bytes, its written 2048 bytes |
+/// | | 8 | FNV-1a (64-bit) of every byte before |
+///
+/// The context ranges are every TOC copy the reader found in the image (the three master
+/// TOC copies as one range, and each area's TOC-1 and TOC-2), where any other change to
+/// descriptive text would show. Their digest runs over each of their sectors, by range
+/// and LSN, except the `n` sectors: the sector's LSN (8 bytes), then its stored bytes
+/// (all `P` of them), or nothing more if the image is too short to hold it. The digests
+/// detect accidental mismatches, not deliberate ones.
+///
+/// # Restoring from the undo record
+///
+/// [`restore_from_undo`] reads the record and refuses it, writing nothing, if it is not
+/// an undo record, is of another version, or is damaged (its length, its checksum, its
+/// originals digest; [`TextRewriteFailure::UndoRecordInvalid`]). It then refuses, writing
+/// nothing, an image the record does not match ([`TextRewriteFailure::UndoRecordMismatch`]):
+/// one of another length, one with a byte in a recorded sector that is neither the
+/// original nor the written value (another image, or another rewrite since), or one whose
+/// context sectors changed (another change to its TOCs since). An image after none, part
+/// or all of the rewrite matches. It then writes every original sector back, syncs the
+/// image and re-reads those sectors through the file, failing with
+/// [`TextRewriteFailure::RestoreFailed`] if any differs. Restoring twice is harmless, and
+/// the record is kept.
+///
+/// Audio sectors are not part of the record: a change to them since is not detected,
+/// and not undone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextRewritePlan {
     format: SectorFormat,

@@ -10,6 +10,7 @@ use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use super::in_place::{InPlaceCause, UndoRecordProblem};
 use super::{TextRewritePlan, TextTarget, TocCopy, TocCopyIssue, list, read_run};
 use crate::Disc;
 use crate::error::{Error, Slot};
@@ -94,9 +95,10 @@ impl fmt::Display for VerifyProblem {
     }
 }
 
-/// Why a text rewrite plan was not applied ([`Error::TextRewriteFailed`]). These are not
-/// refusals of specification 9, 9.10: the plan passed every check, but the files don't
-/// allow it to be applied, or the result failed its verify. No target is left behind.
+/// Why a text rewrite plan was not applied, or an image not restored from its undo record
+/// ([`Error::TextRewriteFailed`]). These are not refusals of specification 9, 9.10: the
+/// plan passed every check, but the files don't allow it to be applied, or the result
+/// failed its verify. Each variant says what it leaves behind.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TextRewriteFailure {
@@ -124,6 +126,74 @@ pub enum TextRewriteFailure {
         /// Every problem found.
         problems: Vec<VerifyProblem>,
     },
+    /// In place: a file exists at the undo record's path. It may be the record of an
+    /// earlier in-place rewrite that is still needed. Nothing was written.
+    #[error("a file exists at the undo record's path {}", .path.display())]
+    #[non_exhaustive]
+    UndoRecordExists {
+        /// The undo record's path.
+        path: PathBuf,
+    },
+    /// In place: writing the image or its verify failed after the image was written to,
+    /// and the image was restored from the undo record, its sectors re-read as they were,
+    /// and the record removed.
+    #[error("the image was restored after the rewrite failed: {cause}")]
+    #[non_exhaustive]
+    RolledBack {
+        /// Why the rewrite failed.
+        cause: InPlaceCause,
+    },
+    /// In place: writing the image or its verify failed after the image was written to,
+    /// and restoring it from the undo record failed too. The image may hold part of the
+    /// rewrite. The undo record is kept: restore it with
+    /// [`restore_from_undo`](super::restore_from_undo) once the cause is fixed.
+    #[error("the rewrite failed ({cause}), and so did restoring the image: {rollback}")]
+    #[non_exhaustive]
+    RollbackFailed {
+        /// Why the rewrite failed.
+        cause: InPlaceCause,
+        /// Why the restore failed, as text.
+        rollback: String,
+    },
+    /// Restoring: the file is not an undo record this library can use. Nothing was
+    /// written.
+    #[error("{problem}")]
+    #[non_exhaustive]
+    UndoRecordInvalid {
+        /// What is wrong with it.
+        problem: UndoRecordProblem,
+    },
+    /// Restoring: the image is not the one the undo record was made for, or it changed
+    /// since in a way the record does not cover: its length differs, a sector the record
+    /// holds has a byte that is neither its original nor its written value, or another
+    /// sector of a TOC copy changed. Nothing was written.
+    #[error("the undo record does not match the image: {}", undo_mismatch(*.len, .lsns, *.other_sectors_changed))]
+    #[non_exhaustive]
+    UndoRecordMismatch {
+        /// The image's length in bytes, if it differs from the record's.
+        len: Option<u64>,
+        /// The record's sectors that hold other bytes, in increasing order.
+        lsns: Vec<u64>,
+        /// Whether a TOC sector the record does not hold changed.
+        other_sectors_changed: bool,
+    },
+    /// Restoring: the original sectors were written back, but these don't read back as
+    /// they were. The undo record is kept.
+    #[error("sectors {} do not read back as restored", list(.lsns.iter()))]
+    #[non_exhaustive]
+    RestoreFailed {
+        /// The sectors, in increasing order.
+        lsns: Vec<u64>,
+    },
+}
+
+fn undo_mismatch(len: Option<u64>, lsns: &[u64], other: bool) -> String {
+    match len {
+        Some(len) => format!("its length is {len} bytes"),
+        None if lsns.is_empty() => "other TOC sectors changed".to_owned(),
+        None if other => format!("sectors {} and other TOC sectors changed", list(lsns.iter())),
+        None => format!("sectors {} changed", list(lsns.iter())),
+    }
 }
 
 fn source_change(len: Option<u64>, lsns: &[u64]) -> String {
@@ -140,7 +210,7 @@ impl From<TextRewriteFailure> for Error {
 }
 
 /// A temporary file, removed when dropped unless it was renamed.
-struct TempFile(Option<PathBuf>);
+pub(super) struct TempFile(pub(super) Option<PathBuf>);
 
 impl Drop for TempFile {
     fn drop(&mut self) {
@@ -151,7 +221,7 @@ impl Drop for TempFile {
 }
 
 /// The temporary file's name: hidden, next to the target, unique to this process and call.
-fn temp_name(target_name: &std::ffi::OsStr, n: u32) -> OsString {
+pub(super) fn temp_name(target_name: &std::ffi::OsStr, n: u32) -> OsString {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let mut name = OsString::from(".");
     name.push(target_name);
@@ -296,7 +366,7 @@ impl TextRewritePlan {
 
     /// Compares the sectors the plan writes in `image` with the bytes planned over, and,
     /// with `len`, the image's length with the plan's.
-    fn check_sectors<R: Read + Seek>(&self, image: &mut R, len: bool) -> Result<(), Error> {
+    pub(super) fn check_sectors<R: Read + Seek>(&self, image: &mut R, len: bool) -> Result<(), Error> {
         if len {
             let found = image.seek(SeekFrom::End(0))?;
             if found != self.image_len {
@@ -344,7 +414,7 @@ impl TextRewritePlan {
         if problems.is_empty() { Ok(()) } else { Err(TextRewriteFailure::VerifyFailed { problems }.into()) }
     }
 
-    fn verify_problems<R: Read + Seek>(&self, image: R) -> Result<Vec<VerifyProblem>, Error> {
+    pub(super) fn verify_problems<R: Read + Seek>(&self, image: R) -> Result<Vec<VerifyProblem>, Error> {
         let mut disc = match Disc::options().with_format(self.format).open(image) {
             Ok(d) => d,
             Err(Error::Io(e)) => return Err(Error::Io(e)),

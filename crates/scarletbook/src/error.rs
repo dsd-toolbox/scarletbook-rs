@@ -161,9 +161,11 @@ pub enum Error {
     TextRewriteRefused(Box<crate::rewrite::TextRewriteRefusal>),
     /// A text rewrite plan was not applied: the image changed since it was planned, the
     /// target exists or is the source, or the result failed its verify (specification 9,
-    /// 9.9 item 5); see [`TextRewriteFailure`](crate::rewrite::TextRewriteFailure). No
-    /// target is left behind. [`Error::code`] gives no code for it; its class is
-    /// [`ErrorClass::Io`] for a failed verify, [`ErrorClass::Usage`] otherwise.
+    /// 9.9 item 5); or an image was not restored from an undo record. See
+    /// [`TextRewriteFailure`](crate::rewrite::TextRewriteFailure), whose variants say what
+    /// each leaves behind. [`Error::code`] gives no code for it; its class is
+    /// [`ErrorClass::Io`] for a failed verify, write or restore, [`ErrorClass::Usage`]
+    /// otherwise.
     #[error("text rewrite not applied: {0}")]
     TextRewriteFailed(Box<crate::rewrite::TextRewriteFailure>),
 }
@@ -284,7 +286,10 @@ impl Error {
             | Error::OutputRefused(_)
             | Error::TextRewriteRefused(_) => ErrorClass::Usage,
             Error::TextRewriteFailed(f) => match **f {
-                crate::rewrite::TextRewriteFailure::VerifyFailed { .. } => ErrorClass::Io,
+                crate::rewrite::TextRewriteFailure::VerifyFailed { .. }
+                | crate::rewrite::TextRewriteFailure::RolledBack { .. }
+                | crate::rewrite::TextRewriteFailure::RollbackFailed { .. }
+                | crate::rewrite::TextRewriteFailure::RestoreFailed { .. } => ErrorClass::Io,
                 _ => ErrorClass::Usage,
             },
             Error::Io(_) | Error::SectorUnreadable { .. } => ErrorClass::Io,

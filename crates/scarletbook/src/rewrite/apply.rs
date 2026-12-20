@@ -30,7 +30,9 @@ impl CopyOptions {
 
     /// Whether an existing target file is replaced. It is replaced only by a complete,
     /// verified image, by renaming over it; until then it stays as it is. The source file
-    /// is never replaced ([`TextRewriteFailure::TargetIsSource`]).
+    /// is never replaced ([`TextRewriteFailure::TargetIsSource`]). A target that is a
+    /// symbolic link is replaced itself, as a rename replaces it: the link becomes the new
+    /// file, and the file it pointed to is left as it is.
     pub fn with_overwrite(mut self, overwrite: bool) -> Self {
         self.overwrite = overwrite;
         self
@@ -248,8 +250,9 @@ impl TextRewritePlan {
 
     /// Copies the image `source` to `dest` with the plan's sector writes applied: steps 2
     /// and 3 of [Applying a plan](TextRewritePlan#applying-a-plan), without the temporary
-    /// file, the sync, the verify and the rename. `dest` must be empty; it is read back to
-    /// compare the copied sectors with the plan before they are overwritten.
+    /// file, the sync, the verify and the rename. `dest` must be empty: one that holds any
+    /// byte is refused before anything is written to it. It is read back to compare the
+    /// copied sectors with the plan before they are overwritten.
     ///
     /// Use [`TextRewritePlan::apply_to_copy`] for files: if this fails, `dest` may hold
     /// part of the image.
@@ -258,20 +261,25 @@ impl TextRewritePlan {
     ///
     /// [`Error::TextRewriteFailed`] with [`TextRewriteFailure::SourceChanged`] if `source`
     /// is not the image as planned (then nothing was written to `dest` if it was found
-    /// before the copy), [`Error::InvalidArgument`] if `dest` was not empty, [`Error::Io`]
-    /// if a read or write fails.
+    /// before the copy), [`Error::InvalidArgument`] if `dest` was not empty (then nothing
+    /// was written to it), [`Error::Io`] if a read or write fails.
     pub fn write_copy<R: Read + Seek, W: Read + Write + Seek>(
         &self,
         mut source: R,
         mut dest: W,
     ) -> Result<(), Error> {
         self.check_sectors(&mut source, true)?;
+        // Nothing is written to a destination that holds anything.
+        if dest.seek(SeekFrom::End(0))? != 0 {
+            return Err(Error::InvalidArgument("the rewrite destination was not empty"));
+        }
         source.seek(SeekFrom::Start(0))?;
         dest.seek(SeekFrom::Start(0))?;
         let copied = io::copy(&mut source.by_ref().take(self.image_len), &mut dest)?;
         if copied != self.image_len {
             return Err(TextRewriteFailure::SourceChanged { len: Some(copied), lsns: Vec::new() }.into());
         }
+        // The destination holds the copy and nothing else.
         if dest.seek(SeekFrom::End(0))? != self.image_len {
             return Err(Error::InvalidArgument("the rewrite destination was not empty"));
         }

@@ -152,8 +152,13 @@ fn source_changed_since_the_plan() {
 fn write_copy_needs_an_empty_destination() {
     let img = Spec::simple().build();
     let p = plan(&img, &edits());
-    let mut out = Cursor::new(vec![0u8; img.len() + 1]);
-    assert!(matches!(p.write_copy(Cursor::new(&img), &mut out), Err(Error::InvalidArgument(_))));
+    // Shorter than, as long as and longer than the image: refused, and left as they were.
+    for len in [1, img.len(), img.len() + 1] {
+        let before = vec![0xA5u8; len];
+        let mut out = Cursor::new(before.clone());
+        assert!(matches!(p.write_copy(Cursor::new(&img), &mut out), Err(Error::InvalidArgument(_))), "{len}");
+        assert!(out.get_ref() == &before, "{len}: the destination was written to");
+    }
 }
 
 /// A writer that fails once `limit` bytes were written.

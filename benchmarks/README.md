@@ -324,7 +324,7 @@ as a Markdown table.
 
 ## Published numbers
 
-[`RESULTS.md`](RESULTS.md) holds the measured figures per release on the Zen 2 benchmark host
-(Ryzen 9 3950X), generic and x86-64-v3, with the method and what was not measured. `compare.sh`
-reproduces a section: it builds kits from two revisions and times them against each other with
+[`RESULTS.md`](RESULTS.md) holds the measured figures per release on the Zen 3 benchmark host
+(Ryzen 9 5950X) from 1.4.0, and on the Zen 2 benchmark host (Ryzen 9 3950X) before it, generic
+and x86-64-v3, with the method and what was not measured. `compare.sh` reproduces a section: it builds kits from two revisions and times them against each other with
 this run list.

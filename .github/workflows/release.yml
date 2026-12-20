@@ -211,6 +211,35 @@ jobs:
             echo "::error::$archives archives and $checksums checksums, expected 14 and 14"
             exit 1
           fi
+      - name: Every packaged C library reports the tagged commit
+        # sb_build_info() ends in commit=<GITHUB_SHA> for a build in this repository. The
+        # build-info line is one string in each library, so a byte search checks every
+        # target's files without running them. 1.4.0 shipped commit=unknown after the
+        # repository moved (#530). Each archive holds one shared library (the versioned
+        # .so/.dylib, or the .dll) and the static libscarletbook_ffi.a; symlinks and the
+        # Windows import library (.dll.a, stubs only) are not checked.
+        run: |
+          mkdir -p clib-check
+          archives=0
+          for a in dist/scarletbook-ffi-*.tar.gz; do
+            tar -C clib-check -xzf "$a"
+            archives=$((archives + 1))
+          done
+          libs=0 bad=0
+          while IFS= read -r -d '' f; do
+            libs=$((libs + 1))
+            if ! grep -aqF "commit=$GITHUB_SHA" "$f"; then
+              echo "::error file=$f::no commit=$GITHUB_SHA in its build info"
+              bad=$((bad + 1))
+            fi
+          done < <(find clib-check -type f \( -name '*.so.*' -o -name '*.dylib' -o -name '*.dll' \
+            -o -name 'libscarletbook_ffi.a' \) -print0)
+          echo "$archives archives, $libs libraries checked, $bad without the commit"
+          if [[ "$libs" != $((2 * archives)) ]]; then
+            echo "::error::$libs library files in $archives archives, expected $((2 * archives))"
+            exit 1
+          fi
+          if [[ "$bad" != 0 ]]; then exit 1; fi
       - name: Smoke-test the packaged binaries against the manifest
         run: |
           smoke() {

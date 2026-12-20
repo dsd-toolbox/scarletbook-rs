@@ -1,1 +1,0 @@
-| 2026-12-16 | Tests for surviving mutants: memory reporting, damage record and provisional cursors (#465) | test code only, in this crate's unit tests, `tests/unreadable_seek.rs` and `tests/seek_speculative.rs`; the library is unchanged. No new sources consulted. |

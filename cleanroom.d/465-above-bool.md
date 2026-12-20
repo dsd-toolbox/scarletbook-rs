@@ -1,1 +1,0 @@
-| 2026-12-17 | `locate` keeps a flag, not a record, for the record past the frame sought (#465) | Seek index code only (`seek.rs`): a value of which only `is_some()` was read becomes a `bool`, no change in behaviour; own derivation from the code, found by the cargo-mutants triage. No new sources consulted. |

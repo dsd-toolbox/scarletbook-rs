@@ -1,1 +1,0 @@
-| 2026-12-17 | `locate` drops a redundant check on the read it keeps (#465) | Seek index code only (`seek.rs`): a filter that always passed removed, no change in behaviour; own derivation from the code, found by the cargo-mutants triage. No new sources consulted. |

@@ -64,6 +64,36 @@ In the run list, but not in every table:
   DSF and DSD to PCM are blank, unless an equivalent revision is compared instead (0.5.6
   below uses `3eb96dc` for 0.5.5).
 
+## 1.4.0
+
+1.4.0 against 1.3.4: a 7-round ABBA of `bench decode --sink null` (the area read track by track through `read_track_audio`/`continue_track_audio`) on the Zen 3 benchmark host (Ryzen 9 5950X), 2026-12-20 13:41–13:58 UTC. A is v1.3.4, B is the 1.4.0 release tree. Both are generic x86-64 static `dist` builds, run under the exclusive benchmark lock with a fresh binary copy per run. Each case first checked that A's and B's `--sink hash` output was identical.
+
+**The host was not quiet.** The lock let the run start when the 1-minute load average fell to 3.93, but the 5- and 15-minute averages were still 13.89 and 25.51, and the 1-minute average was 15.71 at the end (14.87 and 20.66 for 5 and 15 minutes). Every A and B wall time is between 20 % longer and twice as long as in #525's quiet run below. The ranges are wide, so read the medians with them.
+
+| Case | A wall (s) | B wall (s) | B/A wall, median of 7 rounds | range | B/A CPU, median | same output |
+|---|---:|---:|---:|---:|---:|:---:|
+| DST stereo 20 min, 1 thread | 19.826 | 19.756 | 1.001 | 0.987–1.008 | 1.001 | yes |
+| DST stereo 50 min (stress), all threads | 6.914 | 6.331 | 0.992 | 0.722–1.042 | 1.004 | yes |
+| DST 6 ch 10 min (stress), 1 thread | 35.009 | 35.450 | 0.997 | 0.984–1.037 | 0.997 | yes |
+| DST 6 ch 10 min (stress), all threads | 2.720 | 2.643 | 0.996 | 0.948–1.011 | 1.003 | yes |
+| plain DSD stereo 78 min, 1 thread | 0.356 | 0.353 | 1.001 | 0.965–1.016 | 0.999 | yes |
+| plain DSD 6 ch 25 min, 1 thread | 0.407 | 0.434 | 1.049 | 0.933–1.083 | 1.052 | yes |
+
+Every median sits inside its round-to-round range. The one outlier is plain DSD 6 ch at 1.049, a run of about 0.4 s whose range is 0.933–1.083. Plain-DSD reads changed in 1.4.0 only by #525, and #525's quiet run below measured that case at 0.994.
+
+#525 is the only change on the read path since 1.3.4: a read checks the caller's cancel flag instead of the disc's own, with the same relaxed `Arc<AtomicBool>` load per read of at most 32 sectors. The other changes are tests, documentation and refactors of the seek search (`locate`) that don't change behaviour. #525 was timed before merge with the same method, on a quiet host (1-minute load 2.94 at the start, 12.82 at the end, the end figure including its own all-thread cases), 2026-12-19 22:47–23:01 UTC, `main` at `e0fa7e7` (A) against `main` plus #525 (B):
+
+| Case | A wall (s) | B wall (s) | B/A wall, median of 7 rounds | range | B/A CPU, median | same output |
+|---|---:|---:|---:|---:|---:|:---:|
+| DST stereo 20 min, 1 thread | 15.609 | 15.571 | 1.001 | 0.989–1.002 | 1.001 | yes |
+| DST stereo 50 min (stress), all threads | 3.373 | 3.369 | 1.000 | 0.999–1.006 | 1.002 | yes |
+| DST 6 ch 10 min (stress), 1 thread | 29.082 | 29.119 | 1.001 | 0.997–1.018 | 1.001 | yes |
+| DST 6 ch 10 min (stress), all threads | 2.249 | 2.246 | 0.999 | 0.990–1.004 | 1.000 | yes |
+| plain DSD stereo 78 min, 1 thread | 0.263 | 0.260 | 0.987 | 0.962–1.019 | 0.987 | yes |
+| plain DSD 6 ch 25 min, 1 thread | 0.234 | 0.232 | 0.994 | 0.969–1.018 | 0.994 | yes |
+
+**Not measured:** a 1.3.4 → 1.4.0 run on a quiet host (it will be re-queued and added here if it differs), the C ABI, the DSF/DSDIFF writers, seek-index and speculative reads, `x86-64-v3` builds, cold-cache runs, and reads with a caller-supplied flag.
+
 ## 1.3.4
 
 Not timed. 1.3.4 fixes #496 (#497): `AreaIndex::absorb` refuses a cursor whose damage checkpoints are of another area, image size or interval, as documented. That is a check on absorbing into a caller's seek index, not on a hot path; nothing decodes, converts or reads differently. The 1.0.0 section below stands for 1.3.4's throughput.

@@ -36,10 +36,13 @@ a SHA-256 checksum and a signed build provenance attestation (SLSA Build Level 2
 from 0.2.0 carry the attestation. For example, for `bench`:
 
 ```sh
-gh attestation verify bench-<version>-x86_64-linux.tar.gz -R aclater/scarletbook-rs \
-  --signer-workflow aclater/scarletbook-rs/.github/workflows/release.yml \
+gh attestation verify bench-<version>-x86_64-linux.tar.gz -R dsd-toolbox/scarletbook-rs \
+  --signer-workflow dsd-toolbox/scarletbook-rs/.github/workflows/release.yml \
   --source-ref refs/tags/v<version> --deny-self-hosted-runners
 ```
+
+Releases up to 1.3.4 were built before the project moved to dsd-toolbox; verify them with
+`aclater/scarletbook-rs` in both `-R` and `--signer-workflow`.
 
 Give both `--signer-workflow` and `--source-ref`. Without them the command accepts a file
 attested by any workflow run in the repository, on any branch; with them, only one built by

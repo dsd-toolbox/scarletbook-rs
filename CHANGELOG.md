@@ -11,6 +11,30 @@ from 0.5.8).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-20
+
+**1.4.0 is a minor release: an application can now stop the library's reads with a stop flag it already owns (#518, #525).** `CancelToken::from_flag(Arc<AtomicBool>)` turns the caller's flag into a token, and `DiscOptions::with_cancel_token` / `ImageOptions::with_cancel_token` open a disc or image with it, so one flag (for example, one Stop button for every back end) cancels the reads of every disc opened that way, and clearing it lets them continue. Existing code builds and behaves as before; the C ABI is unchanged (`SB_ABI_VERSION` 2).
+
+- **Who it's for:** applications that already stop their other work with one shared `Arc<AtomicBool>`. `Disc::cancel_token()`, `cancel()` and `withdraw()` work as before; a disc opened with a caller's token shares that token with its `share`s and clones, as before.
+- **What a cancelled read does** is unchanged: it returns `Error::Cancelled`, distinct from I/O and damage errors, within at most 32 more sectors (or one bounded read), and the cursor continues once the flag is cleared. The library writes only into the `Write` you give it, so writing to a temporary file and renaming it on success stays with the caller.
+- **Also:** the loudspeaker-layout documentation now says, for each channel count 1 to 6, whether a disc can declare a layout at all (1, 3 and 4 channels never do; #519, #524). Three refactors of the seek search with no change in behaviour (#506, #507, #510), and more tests from the mutation-testing work (#465).
+- **Checked against 1.3.4:** `cargo semver-checks` (minor release type) finds nothing that needs a major bump for scarletbook or scarletbook-ffi; the C ABI matches `abi/abi-2.txt` (`SB_ABI_VERSION` 2).
+- **Speed:** 1.4.0 against 1.3.4 on the Zen 3 benchmark host (Ryzen 9 5950X): every case gave identical output, and DST medians are within 1 % (B/A 0.992–1.001). The host was busy during that run, so its ranges are wide. The only change on the read path, #525, measured within 0.2 % for DST on a quiet host. Both tables, the load figures, and what is not measured are in `benchmarks/RESULTS.md`.
+
+### Added
+
+- A cancellation flag of the caller's: `CancelToken::from_flag(Arc<AtomicBool>)` makes a token of an application's own stop flag, and `DiscOptions::with_cancel_token` / `ImageOptions::with_cancel_token` open a disc or image with that token instead of one of its own, shared as before by the discs made from it (`share`, `clone`). One `store(true)` then stops the reads of every disc opened with the flag, with `Error::Cancelled`, and `store(false)` lets them all go on where they stopped. Existing calls, the C ABI and the cost of a read that is never cancelled (one relaxed load per read of at most 32 sectors) are unchanged (#518, #525).
+
+### Changed
+
+- The seek search (`locate`) keeps only whether a frame record at or past the frame sought follows the last one below it, as a flag, not which record that is: only whether there is one was ever read. No change in behaviour. This removes a `cargo mutants` survivor that no test could kill (#465).
+- The seek search (`locate`) notes the first frame record at or past the frame sought without also checking that one below it was found: one noted before is reset by the next record below it, or never read. No change in behaviour. This removes a `cargo mutants` survivor that no test could kill (#465).
+- The seek search (`locate`) no longer checks that the read it keeps for the caller holds the sector found: only the round that finds that sector keeps a read, and it is the read holding it. No change in behaviour. This removes a `cargo mutants` survivor that no test could kill (#465).
+- More tests for mutants that `cargo mutants` found surviving: `AreaIndex::memory` counted exactly for every list it holds (checkpoints, stored frames, seek hints, confirmations, the damage record), damage records taken only from a cursor of the index's own area, interval and first sector, a record whose last checkpoint is marked afterwards and one resumed by a cursor whose reader fails at the checkpoint both saving bytes that load, and which cursors count as holding a provisional reading for the refusal of #476. Tests only; the library is unchanged (#465).
+- More unit tests of the seek index, for mutants that `cargo mutants` found surviving: the cap on queued seek events, the end of the read a seek hint gives at the larger of the local and average densities, and the search for a frame's sector pinned read by read where the bit rate rises, from intervals that begin at sector 0 and past it. Tests only; the library is unchanged (#465).
+- More tests of the seek index, for mutants that `cargo mutants` found surviving: stored frames under assembly within the inline budget, the cap on saved confirmations, no hint recorder without a spacing or room, thinning hints past `max_hints`, pruning provisional checkpoints the frontier reaches, a cursor of a fuller index, an absorbed cursor's checkpoints, a cursor that brings nothing, the count `AreaIndex::verify` returns, and another area's TOC copy just before the audio. Tests only; the library is unchanged (#465).
+- Documentation: `LoudspeakerLayout`, the C header's `SB_LAYOUT_*` and `docs/c-abi.md` now state, for each channel count 1 to 6, whether a loudspeaker layout can be declared and with which configuration value: 1, 3 and 4 channels never declare one and are always unspecified (specification 3, 3.4.1 item 2). The corpus layout test checks that the corpus covers a 4-channel area and the declared 5- and 6-channel layouts. No API or ABI change (#519, #524).
+
 ## [1.3.4] - 2026-12-16
 
 **1.3.4 is a bug-fix release: `AreaIndex::absorb` now refuses, as documented, a cursor whose damage checkpoints are of another area, image size or interval, instead of returning `Ok` and losing its damage record (#496, #497). There is no API or ABI change.** Rust code that builds against 1.3.3 builds against 1.3.4 with only the version changed; C programs need no change (`SB_ABI_VERSION` 2; the header changes only in the documentation of `sb_track_audio_absorb`).

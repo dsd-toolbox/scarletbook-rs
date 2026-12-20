@@ -125,9 +125,9 @@ Static linking: after libscarletbook_ffi.a, link the system libraries in native-
 $shared_use
 
 Linking and the compatibility policy:
-https://github.com/aclater/scarletbook-rs/blob/v$version/docs/c-abi.md
+https://github.com/dsd-toolbox/scarletbook-rs/blob/v$version/docs/c-abi.md
 Verification of this archive (SHA-256, build provenance):
-https://github.com/aclater/scarletbook-rs/blob/v$version/docs/releases.md#verifying-a-download
+https://github.com/dsd-toolbox/scarletbook-rs/blob/v$version/docs/releases.md#verifying-a-download
 EOF
 tar -C dist -czf "$pkg.tar.gz" "$name"
 # "<hash>  <file>" (two spaces, text mode) on every platform: Git Bash's sha256sum would

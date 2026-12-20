@@ -1,1 +1,0 @@
-| 2026-12-19 | CI: weekly cargo-mutants in 32 shards (#465) | CI and CONTRIBUTING only (`.github/workflows/mutants.yml`): 32 shards of about 90 mutants, eight a week, so that each fits a hosted runner's time limit; the rotation stays four weeks. General tool documentation only (cargo-mutants). No new SACD sources consulted. |

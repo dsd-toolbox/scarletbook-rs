@@ -459,7 +459,7 @@ dependencies = [
 
 [[package]]
 name = "scarletbook"
-version = "1.3.4"
+version = "1.4.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "scarletbook-bench"
-version = "1.3.4"
+version = "1.4.0"
 dependencies = [
  "rayon",
  "scarletbook",
@@ -480,7 +480,7 @@ dependencies = [
 
 [[package]]
 name = "scarletbook-conformance"
-version = "1.3.4"
+version = "1.4.0"
 dependencies = [
  "criterion",
  "scarletbook",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "scarletbook-ffi"
-version = "1.3.4"
+version = "1.4.0"
 dependencies = [
  "criterion",
  "proptest",

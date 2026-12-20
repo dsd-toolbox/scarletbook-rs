@@ -1,2 +1,0 @@
-Changed
-- More tests of the seek index, for mutants that `cargo mutants` found surviving: stored frames under assembly within the inline budget, the cap on saved confirmations, no hint recorder without a spacing or room, thinning hints past `max_hints`, pruning provisional checkpoints the frontier reaches, a cursor of a fuller index, an absorbed cursor's checkpoints, a cursor that brings nothing, the count `AreaIndex::verify` returns, and another area's TOC copy just before the audio. Tests only; the library is unchanged (#465).

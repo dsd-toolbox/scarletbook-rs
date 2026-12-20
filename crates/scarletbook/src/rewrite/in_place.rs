@@ -581,6 +581,11 @@ pub fn restore_from_undo(image: impl AsRef<Path>, undo: impl AsRef<Path>) -> Res
 #[path = "../../tests/common/mod.rs"]
 mod common;
 
+/// The random requests of the text rewrite property tests (`tests/text_rewrite_props.rs`).
+#[cfg(test)]
+#[path = "../../tests/common/rewrite_gen.rs"]
+mod rewrite_gen;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -988,5 +993,91 @@ mod tests {
         drop(file);
         assert!(fs::read(&path).unwrap() == img);
         assert!(!undo.exists(), "the record is removed after a rollback");
+    }
+
+    fn interruption_config() -> proptest::test_runner::Config {
+        let cases = if cfg!(miri) {
+            1
+        } else {
+            std::env::var("PROPTEST_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(64)
+        };
+        // Miri's isolation forbids the file system access of failure persistence.
+        let persistence =
+            if cfg!(miri) { None } else { proptest::test_runner::Config::default().failure_persistence };
+        proptest::test_runner::Config { cases, failure_persistence: persistence, ..Default::default() }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(interruption_config())]
+
+        /// A random request on a random fault-free image (`tests/common/rewrite_gen.rs`),
+        /// applied in place in memory (specification 9, 9.9 item 4):
+        ///
+        /// - uninterrupted, it writes what the plan says, and the undo record restores the
+        ///   input;
+        /// - stopped for good after every whole number of sector writes from none to all,
+        ///   and part way into a random one, every byte is original or planned, and the
+        ///   undo record restores the input;
+        /// - a write that fails once is rolled back.
+        ///
+        /// Under Miri, one case, stopped once at a random point.
+        #[test]
+        fn interrupted_anywhere_restores(
+            (img, edits) in rewrite_gen::case(cfg!(miri), false),
+            cut in proptest::prelude::any::<proptest::sample::Index>(),
+        ) {
+            let input = img.build();
+            // A refused request writes nothing (tests/text_rewrite_props.rs checks which).
+            let Ok(p) = Disc::open(Cursor::new(input.clone())).unwrap().plan_text_rewrite(&edits) else {
+                return Ok(());
+            };
+            let planned = applied(&input, &p);
+            let mut mem = Stop::mem(&input);
+            let (r, rec) = apply(&p, &mut mem);
+            r.unwrap();
+            proptest::prop_assert!(mem.data() == planned);
+            let rec = rec.unwrap();
+            rec.restore(&mut mem).unwrap();
+            proptest::prop_assert!(mem.data() == input);
+
+            let k = p.sector_writes().count() as u64;
+            let s = S as u64;
+            let partial = cut.index(k as usize + 1) as u64;
+            let within = if partial < k { 1 + cut.index(S - 1) as u64 } else { 0 };
+            let mut budgets: Vec<u64> = if cfg!(miri) { Vec::new() } else { (0..=k).map(|n| n * s).collect() };
+            budgets.push(partial * s + within);
+            for budget in budgets {
+                let mut mem = Stop::crash_after(Cursor::new(input.clone()), budget);
+                let (r, rec) = apply(&p, &mut mem);
+                let f = failure(r);
+                proptest::prop_assert!(
+                    matches!(&f, TextRewriteFailure::RollbackFailed { cause: InPlaceCause::Io(_), .. }),
+                    "{}: {:?}", budget, f
+                );
+                let left = mem.data();
+                proptest::prop_assert!(
+                    left.iter().zip(&input).zip(&planned).all(|((&b, &i), &w)| b == i || b == w),
+                    "{}: a byte neither original nor planned", budget
+                );
+                let mut after = Stop::mem(left);
+                rec.unwrap().restore(&mut after).unwrap();
+                proptest::prop_assert!(after.data() == input, "{}: not restored byte for byte", budget);
+            }
+
+            if !cfg!(miri) {
+                let mut mem = Stop::mem(&input);
+                (mem.budget, mem.once) = (partial * s + within, true);
+                let (r, _) = apply(&p, &mut mem);
+                if partial < k {
+                    let f = failure(r);
+                    proptest::prop_assert!(matches!(f, TextRewriteFailure::RolledBack { .. }), "{:?}", f);
+                    proptest::prop_assert!(mem.data() == input);
+                } else {
+                    // The writes end where the failure would come.
+                    r.unwrap();
+                    proptest::prop_assert!(mem.data() == planned);
+                }
+            }
+        }
     }
 }

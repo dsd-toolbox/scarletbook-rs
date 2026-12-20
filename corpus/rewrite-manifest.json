@@ -1,0 +1,664 @@
+{
+ "format": "sacd-spec text rewrite conformance manifest",
+ "format_version": 1,
+ "spec_version": "1.0-draft",
+ "description": "Synthetic SACD images and expected outcomes for specification 9 (rewriting descriptive text in place). See corpus/README.md.",
+ "license": "CC0-1.0",
+ "cases": [
+  {
+   "id": "rewrite-fits-swap-disc-and-track",
+   "category": "valid",
+   "origin": "existing",
+   "purpose": "Rewrites swapped album title and artist, updates disc title and artist, updates track 1 title/performer/composer and replaces track 3's duplicate title items with a single item; master channel 2 stays byte-for-byte unchanged.",
+   "input": "corpus/images/full-text.iso",
+   "input_sha256": "5e547713bbd32ca110a152596a130ba0bfc3febd8fc3441f227f056f940e91ab",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Album artist"
+    },
+    {
+     "scope": "disc",
+     "field": "album_artist",
+     "value": "Album title"
+    },
+    {
+     "scope": "disc",
+     "field": "disc_title",
+     "value": "Corrected Disc Title"
+    },
+    {
+     "scope": "disc",
+     "field": "disc_artist",
+     "value": "Corrected Disc Artist"
+    },
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "title",
+     "value": "Corrected Title 1"
+    },
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "performer",
+     "value": "Corrected Performer 1"
+    },
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "composer",
+     "value": "Corrected Composer 1"
+    },
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 3,
+     "field": "title",
+     "value": "Single Title 3"
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531,
+     541,
+     566
+    ],
+    "output_sha256": "dea8764cba736a31119fabd6e0fc06c7b31974d395f2203098033a40371e5329",
+    "report": {
+     "sector_size": 2048,
+     "master_text_channel_count": 2,
+     "areas": {
+      "2ch": {
+       "text_channel_count": 1,
+       "sacdttxt_sector_count": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "rewrite-fits-area-and-raw-2054",
+   "category": "valid",
+   "origin": "existing",
+   "purpose": "Rewrites album title (previously aliased with disc title, which stays unchanged), area description, and track 2 composer on a raw-2054 image while leaving the 6-byte sector prefix unchanged.",
+   "input": "corpus/images/layout-2054.iso",
+   "input_sha256": "ca7ce8f3bc6aba8d7704bad1607be0d3a7f1bc5ae3015c63014d4065d53121d7",
+   "input_bytes": 1443962,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Fixed Album Only"
+    },
+    {
+     "scope": "area",
+     "slot": "2ch",
+     "field": "description",
+     "value": "Stereo Program"
+    },
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 2,
+     "field": "composer",
+     "value": "A. Composer"
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531,
+     540,
+     541,
+     602,
+     603
+    ],
+    "output_sha256": "de86f533a8687e322b0ab82cab8fff0cd3cf4603ecbd68575a82819c70afbcf7",
+    "report": {
+     "sector_size": 2054,
+     "master_text_channel_count": 1,
+     "areas": {
+      "2ch": {
+       "text_channel_count": 1,
+       "sacdttxt_sector_count": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "rewrite-fits-exact-limit",
+   "category": "valid",
+   "origin": "existing",
+   "purpose": "Clears the other 15 disc items and sets album_title to 1999 ASCII bytes (4-byte aligned size 2000 == SACDText limit_bytes).",
+   "input": "corpus/images/full-text.iso",
+   "input_sha256": "5e547713bbd32ca110a152596a130ba0bfc3febd8fc3441f227f056f940e91ab",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+     "scope": "disc",
+     "field": "album_artist",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "album_publisher",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "album_copyright",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "album_title_phonetic",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "album_artist_phonetic",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "album_publisher_phonetic",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "album_copyright_phonetic",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_title",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_artist",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_publisher",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_copyright",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_title_phonetic",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_artist_phonetic",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_publisher_phonetic",
+     "value": ""
+    },
+    {
+     "scope": "disc",
+     "field": "disc_copyright_phonetic",
+     "value": ""
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531
+    ],
+    "output_sha256": "0c0943d415c646751d22e5155a11d3527dab158a186a9e605fbde337f8a8d0f2",
+    "report": {
+     "sector_size": 2048,
+     "master_text_channel_count": 2,
+     "areas": {}
+    }
+   }
+  },
+  {
+   "id": "rewrite-fits-remove-item",
+   "category": "valid",
+   "origin": "existing",
+   "purpose": "Removes album_publisher (offset set to 0) and track 1 composer (removed from item list) while preserving all other items.",
+   "input": "corpus/images/full-text.iso",
+   "input_sha256": "5e547713bbd32ca110a152596a130ba0bfc3febd8fc3441f227f056f940e91ab",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_publisher",
+     "value": ""
+    },
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "composer",
+     "value": ""
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531,
+     541,
+     566
+    ],
+    "output_sha256": "5738af07084c9f7cbe6e338d134345f79cd828920a9a13eba3bb64f19bdd4977",
+    "report": {
+     "sector_size": 2048,
+     "master_text_channel_count": 2,
+     "areas": {
+      "2ch": {
+       "text_channel_count": 1,
+       "sacdttxt_sector_count": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "rewrite-fits-sjis-special-and-combining",
+   "category": "valid",
+   "origin": "existing",
+   "purpose": "Encodes Shift_JIS-X0213 special mappings (U+005C -> 0x815F, U+00A5 -> 0x5C, U+007E -> 0x81B0, U+203E -> 0x7E) and a greedy two-code-point combining sequence (U+304B U+309A -> 0x82F5).",
+   "input": "corpus/images/charset-3.iso",
+   "input_sha256": "99dfdb90cbabafd3f0979d1b85ebc6035a1fa0954187191a85294315f8ec82af",
+   "input_bytes": 1150976,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "\\¥~‾か゚"
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531
+    ],
+    "output_sha256": "4a5b8a09002d8439d74bd0613d656ff5146f00d5a46ebc2b5af5615e28bfcac3",
+    "report": {
+     "sector_size": 2048,
+     "master_text_channel_count": 1,
+     "areas": {}
+    }
+   }
+  },
+  {
+   "id": "rewrite-fits-big5-canonical",
+   "category": "valid",
+   "origin": "existing",
+   "purpose": "Encodes the four Big5 code points with duplicate table entries (U+FF0F, U+FF3C, U+5341, U+5345) using the canonical smallest two-byte sequence (A1FE, A240, A2CC, A2CE).",
+   "input": "corpus/images/charset-6.iso",
+   "input_sha256": "535106932fef75b271c8289d53c074b2821e4523f143e69f53514cdba51a3a75",
+   "input_bytes": 1150976,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "／＼十卅"
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531
+    ],
+    "output_sha256": "f9bf824488ec0c3c596cb93e2549e5f3fc16b32ed60a02e9f94d1b5765774064",
+    "report": {
+     "sector_size": 2048,
+     "master_text_channel_count": 1,
+     "areas": {}
+    }
+   }
+  },
+  {
+   "id": "rewrite-multichannel-text-preserved",
+   "category": "valid",
+   "origin": "new",
+   "purpose": "Rewrites channel 1 disc and track text on a disc with two master SACDText channels and two area SACDTTxt sectors; channel 2 bytes stay unchanged and both channel counts are reported.",
+   "input": "corpus/images/rewrite-multichannel-text.iso",
+   "input_sha256": "ab3b292beb7b834af0ea0c8dc43e51f6ebbe6aafbb455b8bf3255e9d6f7f96a9",
+   "input_bytes": 1173504,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Updated Ch1 Album"
+    },
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "title",
+     "value": "Updated Ch1 Track 1"
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531,
+     541,
+     567
+    ],
+    "output_sha256": "0656549678c4e2e40b4e2516ae0296cdf9ce448f77d42f81d247973c3921347a",
+    "report": {
+     "sector_size": 2048,
+     "master_text_channel_count": 2,
+     "areas": {
+      "2ch": {
+       "text_channel_count": 2,
+       "sacdttxt_sector_count": 2
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "rewrite-too-long-disc",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Album title of 2000 ASCII bytes (aligned size 2004) plus remaining disc items exceeds SACDText limit of 2000 bytes; refused with text-does-not-fit.",
+   "input": "corpus/images/full-text.iso",
+   "input_sha256": "5e547713bbd32ca110a152596a130ba0bfc3febd8fc3441f227f056f940e91ab",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-does-not-fit",
+    "overflows": [
+     {
+      "container": "disc",
+      "needed_bytes": 2312,
+      "limit_bytes": 2000
+     }
+    ]
+   }
+  },
+  {
+   "id": "rewrite-too-long-area",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Area description of 1896 ASCII bytes (aligned size 1900) plus remaining area items exceeds area text limit of 1896 bytes; refused with text-does-not-fit.",
+   "input": "corpus/images/full-text.iso",
+   "input_sha256": "5e547713bbd32ca110a152596a130ba0bfc3febd8fc3441f227f056f940e91ab",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "area",
+     "slot": "2ch",
+     "field": "description",
+     "value": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-does-not-fit",
+    "overflows": [
+     {
+      "container": "area:2ch",
+      "needed_bytes": 1948,
+      "limit_bytes": 1896
+     }
+    ]
+   }
+  },
+  {
+   "id": "rewrite-too-long-track",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Track 1 title of 1522 ASCII bytes plus existing track items exceeds SACDTTxt limit of 1528 bytes; refused with text-does-not-fit.",
+   "input": "corpus/images/full-text.iso",
+   "input_sha256": "5e547713bbd32ca110a152596a130ba0bfc3febd8fc3441f227f056f940e91ab",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "title",
+     "value": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-does-not-fit",
+    "overflows": [
+     {
+      "container": "tracks:2ch",
+      "needed_bytes": 1988,
+      "limit_bytes": 1528
+     }
+    ]
+   }
+  },
+  {
+   "id": "rewrite-unrepresentable-ascii",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Non-ASCII characters U+00E9 and U+2014 in a character set 1 (ISO 646 IRV / ASCII) image are refused with text-unrepresentable-character.",
+   "input": "corpus/images/charset-1.iso",
+   "input_sha256": "294180992260f2dcced0604bc4a43a6d77459e9416ce62dc6c64c21106b8f85d",
+   "input_bytes": 1150976,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Café — Live"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-unrepresentable-character",
+    "unrepresentable": [
+     {
+      "scope": "disc",
+      "field": "album_title",
+      "index": 3,
+      "code_point": "U+00E9"
+     },
+     {
+      "scope": "disc",
+      "field": "album_title",
+      "index": 5,
+      "code_point": "U+2014"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rewrite-unrepresentable-sjis",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Character U+1F3B5 (absent from set3-shift-jisx0213.txt) is refused with text-unrepresentable-character, while U+20AC (present in JIS X 0213) is accepted.",
+   "input": "corpus/images/charset-3.iso",
+   "input_sha256": "99dfdb90cbabafd3f0979d1b85ebc6035a1fa0954187191a85294315f8ec82af",
+   "input_bytes": 1150976,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Test € 🎵"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-unrepresentable-character",
+    "unrepresentable": [
+     {
+      "scope": "disc",
+      "field": "album_title",
+      "index": 7,
+      "code_point": "U+1F3B5"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rewrite-unrepresentable-control",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Control character U+000A is refused as unrepresentable for all character sets because code points below U+0020 cannot round-trip.",
+   "input": "corpus/images/full-text.iso",
+   "input_sha256": "5e547713bbd32ca110a152596a130ba0bfc3febd8fc3441f227f056f940e91ab",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Line1\nLine2"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-unrepresentable-character",
+    "unrepresentable": [
+     {
+      "scope": "disc",
+      "field": "album_title",
+      "index": 5,
+      "code_point": "U+000A"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rewrite-differing-master-copies",
+   "category": "malformed",
+   "origin": "new",
+   "purpose": "Master TOC copy 2 (LSN 521) differs from copy 1 (LSN 511) by 1 bit; rewrite is refused with toc-copies-differ.",
+   "input": "corpus/images/rewrite-master-copies-differ.iso",
+   "input_sha256": "cfd87c52a336278215851850d6c91a148aaaa0cafa643a898057d7dd19256dfb",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "New Title"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "toc-copies-differ",
+    "differing_copies": [
+     "master-copy-2"
+    ]
+   }
+  },
+  {
+   "id": "rewrite-differing-area-copies",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "2-channel area TOC-1 and TOC-2 differ; editing track text in that slot is refused with toc-copies-differ.",
+   "input": "corpus/images/area-toc1-toc2-differ.iso",
+   "input_sha256": "0939453cefd5e4964ff3f36cf5653d6816315c84d22bb923bde5e60d4ac74ef8",
+   "input_bytes": 1439744,
+   "request": [
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "title",
+     "value": "New Track 1"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "toc-copies-differ",
+    "differing_copies": [
+     "2ch:toc1",
+     "2ch:toc2"
+    ]
+   }
+  },
+  {
+   "id": "rewrite-raw-2064-refused",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Raw 2064-byte image rewrite is refused with sector-format-unsupported because the trailing 4-byte EDC algorithm is not verified for SACD.",
+   "input": "corpus/images/layout-2064.iso",
+   "input_sha256": "9a2aa9f67fcda8a6880c9a375a8e5de0ec20a1152a66ccfd28aae8f0417a2535",
+   "input_bytes": 1450992,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "New Title"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "sector-format-unsupported"
+   }
+  },
+  {
+   "id": "rewrite-container-missing",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "Disc text edit when SACDText signature is absent at LSN 511 is refused with text-container-missing.",
+   "input": "corpus/images/no-text.iso",
+   "input_sha256": "c690a2f44909f59aa33135b9aa74d02f81b92257a0e59e21ac662c070a06695a",
+   "input_bytes": 1159168,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "New Title"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-container-missing"
+   }
+  }
+ ]
+}

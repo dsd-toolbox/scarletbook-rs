@@ -90,6 +90,7 @@ pub mod log;
 #[cfg(feature = "output")]
 pub mod output;
 pub mod read_at;
+pub mod rewrite;
 pub mod seek;
 pub mod text;
 pub mod toc;
@@ -107,6 +108,7 @@ pub use dst::{DstDecoder, DstError};
 pub use error::{EditedMasterCheck, Error, ErrorClass, OutputRefusal, Slot, Warning, WarningCode};
 pub use image::{Image, ImageOptions, MASTER_TOC_LSN, SECTOR_SIZE, SectorFormat};
 pub use read_at::{ReadAt, ReadAtReader};
+pub use rewrite::{TextEdit, TextRewritePlan, TextRewriteRefusal, TextTarget};
 pub use seek::{
     AreaIndex, IndexOptions, ResumedFrom, SeekEvent, SeekPolicy, Speculation, SpeculativeOptions, Suspect,
 };
@@ -196,6 +198,26 @@ const _: () = {
     both::<toc::DiscTextItem>();
     both::<toc::AreaTextItem>();
     both::<toc::TrackTextItem>();
+
+    // Text rewrite.
+    both::<rewrite::TextTarget>();
+    both::<rewrite::TextEdit>();
+    both::<rewrite::TextContainer>();
+    both::<rewrite::TocCopy>();
+    both::<rewrite::TocCopyIssue>();
+    both::<rewrite::TargetProblem>();
+    both::<rewrite::InvalidTarget>();
+    both::<rewrite::LayoutProblem>();
+    both::<rewrite::LayoutIssue>();
+    both::<rewrite::Unrepresentable>();
+    both::<rewrite::Overflow>();
+    both::<rewrite::ItemCountOverflow>();
+    both::<rewrite::TextRewriteRefusal>();
+    both::<rewrite::AreaChannels>();
+    both::<rewrite::ContainerPlan>();
+    both::<rewrite::FieldPlan>();
+    both::<rewrite::SectorWrite<'_>>();
+    both::<rewrite::TextRewritePlan>();
 
     // Seeking.
     both::<AreaIndex>();

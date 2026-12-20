@@ -373,6 +373,13 @@ text_struct! {
 }
 
 impl TrackTextItem {
+    /// The stored item type byte of the item (specification 3, 3.8): 0x01 to 0x07, and
+    /// 0x81 to 0x87 for the phonetic items. [`TrackTextItem::from_type`] is its inverse.
+    pub fn type_byte(self) -> u8 {
+        let i = TrackTextItem::ALL.iter().position(|&x| x == self).unwrap_or(0) as u8;
+        if i < 7 { i + 1 } else { 0x81 + (i - 7) }
+    }
+
     /// The item for a stored item type byte, if the type is defined.
     pub fn from_type(t: u8) -> Option<TrackTextItem> {
         let base = t & 0x7F;
@@ -1024,14 +1031,17 @@ fn read_copy<R: Read + Seek>(img: &mut Image<R>, lsn: u32, sectors: u16) -> Resu
 
 /// Positions recorded by the sub-structure walk (specification 3, 3.7.0).
 #[derive(Default)]
-struct Chain {
-    ttxt: Option<usize>,
+pub(crate) struct Chain {
+    /// The byte offset of the first `SACDTTxt`.
+    pub(crate) ttxt: Option<usize>,
+    /// How many `SACDTTxt` structures the walk met (specification 9, 9.8 item 3).
+    pub(crate) ttxt_count: usize,
     igl: Option<usize>,
     trl1: Option<usize>,
     trl2: Option<usize>,
 }
 
-fn walk(z: &[u8]) -> Chain {
+pub(crate) fn walk(z: &[u8]) -> Chain {
     let e = z.len();
     let mut chain = Chain::default();
     let mut p = SECTOR_SIZE;
@@ -1039,6 +1049,7 @@ fn walk(z: &[u8]) -> Chain {
         match sub(z, p, 8) {
             b"SACDTTxt" => {
                 chain.ttxt.get_or_insert(p);
+                chain.ttxt_count += 1;
                 p += SECTOR_SIZE;
             }
             b"SACD_IGL" => {
@@ -1309,6 +1320,11 @@ mod tests {
         for t in [0x00, 0x08, 0x41, 0x80, 0x88, 0xC1, 0xFF] {
             assert_eq!(TrackTextItem::from_type(t), None, "{t:#x}");
         }
+        for &item in TrackTextItem::ALL {
+            assert_eq!(TrackTextItem::from_type(item.type_byte()), Some(item), "{item:?}");
+        }
+        assert_eq!(TrackTextItem::Composer.type_byte(), 0x04);
+        assert_eq!(TrackTextItem::TitlePhonetic.type_byte(), 0x81);
     }
 
     #[test]
@@ -1366,6 +1382,7 @@ mod tests {
         z[10240..10248].copy_from_slice(b"SACD_IGL");
         let c = walk(&z);
         assert_eq!((c.ttxt, c.trl1, c.trl2, c.igl), (Some(2048), Some(6144), Some(8192), Some(10240)));
+        assert_eq!(c.ttxt_count, 2);
         z[4096..4104].copy_from_slice(b"XXXXXXXX");
         let c = walk(&z);
         assert_eq!((c.ttxt, c.trl1), (Some(2048), None));

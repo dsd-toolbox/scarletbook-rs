@@ -1,2 +1,0 @@
-Changed
-- More tests for mutants that `cargo mutants` found surviving: `AreaIndex::memory` counted exactly for every list it holds (checkpoints, stored frames, seek hints, confirmations, the damage record), damage records taken only from a cursor of the index's own area, interval and first sector, a record whose last checkpoint is marked afterwards and one resumed by a cursor whose reader fails at the checkpoint both saving bytes that load, and which cursors count as holding a provisional reading for the refusal of #476. Tests only; the library is unchanged (#465).

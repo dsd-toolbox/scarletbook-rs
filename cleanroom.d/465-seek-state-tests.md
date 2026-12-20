@@ -1,1 +1,0 @@
-| 2026-12-16 | Tests for surviving mutants: seek index state, hints and confirmations (#465) | test code only, in this crate's unit tests and `tests/seek_persist.rs`, `tests/seek_verify.rs` and `tests/audio_edges.rs`; the library is unchanged. Specification 4 (4.2 items 8 and 9) of sacd-spec consulted for the expected behaviour. No new sources consulted. |

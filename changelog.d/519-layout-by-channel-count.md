@@ -1,2 +1,0 @@
-Changed
-- Documentation: `LoudspeakerLayout`, the C header's `SB_LAYOUT_*` and `docs/c-abi.md` now state, for each channel count 1 to 6, whether a loudspeaker layout can be declared and with which configuration value: 1, 3 and 4 channels never declare one and are always unspecified (specification 3, 3.4.1 item 2). The corpus layout test checks that the corpus covers a 4-channel area and the declared 5- and 6-channel layouts. No API or ABI change (#519, #524).

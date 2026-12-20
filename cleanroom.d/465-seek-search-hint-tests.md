@@ -1,1 +1,0 @@
-| 2026-12-16 | Tests for surviving mutants in the seek search and hints (#465) | test code only, in this crate's unit tests (`seek.rs`); the library is unchanged. Specification 4 (4.3.2) and 7 (7.1 item 3) of sacd-spec consulted for the expected behaviour; the pinned read sizes are the current code's own output on synthetic areas. No new sources consulted. |

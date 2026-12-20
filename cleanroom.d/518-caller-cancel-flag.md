@@ -1,1 +1,0 @@
-| 2026-12-19 | a caller's cancellation flag (#518) | Rust API only (`control.rs`, `image.rs`, `disc.rs`): a token made from a caller's `Arc<AtomicBool>` and an open option that uses it; no SACD technique, own design from the existing `CancelToken` and the consumer's generic notes on #518. No new sources consulted. |

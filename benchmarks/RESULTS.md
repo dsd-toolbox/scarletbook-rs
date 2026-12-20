@@ -64,6 +64,10 @@ In the run list, but not in every table:
   DSF and DSD to PCM are blank, unless an equivalent revision is compared instead (0.5.6
   below uses `3eb96dc` for 0.5.5).
 
+## 1.4.0
+
+RESULTS_PLACEHOLDER
+
 ## 1.3.4
 
 Not timed. 1.3.4 fixes #496 (#497): `AreaIndex::absorb` refuses a cursor whose damage checkpoints are of another area, image size or interval, as documented. That is a check on absorbing into a caller's seek index, not on a hot path; nothing decodes, converts or reads differently. The 1.0.0 section below stands for 1.3.4's throughput.

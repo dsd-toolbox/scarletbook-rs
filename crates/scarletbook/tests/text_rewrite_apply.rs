@@ -103,11 +103,12 @@ fn write_copy_writes_the_plan_and_verifies() {
 
 #[test]
 fn write_copy_keeps_the_raw_2054_prefix() {
-    let img: Vec<u8> = Spec::simple()
-        .build()
-        .chunks(S)
-        .flat_map(|s| [0xA5; 6].iter().chain(s).copied().collect::<Vec<u8>>())
-        .collect();
+    // Whole sectors at a time: a byte-by-byte iterator is slow under Miri.
+    let mut img = Vec::new();
+    for sector in Spec::simple().build().chunks(S) {
+        img.extend_from_slice(&[0xA5; 6]);
+        img.extend_from_slice(sector);
+    }
     let p = plan(&img, &edits()[..1]);
     let out = write_copy(&p, &img).unwrap();
     assert_eq!(out, applied(&img, &p));

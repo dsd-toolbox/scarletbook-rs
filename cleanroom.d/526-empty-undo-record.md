@@ -1,0 +1,1 @@
+| 2026-12-20 | an empty plan's undo record restores (#526) | sacd-spec specification 9 at `cb74526`, 9.1 item 3 (an empty request is valid) and 9.9 item 4. The undo record's format is this crate's own. No new sources consulted. |

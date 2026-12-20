@@ -2,9 +2,17 @@
 # Measured performance, per release
 
 Numbers for consumers deciding which version and which build to use. Each release adds a
-section, newest first, measured on **the Zen 2 benchmark host**: AMD Ryzen 9 3950X (16 cores /
-32 threads, SMT on), 125 GB RAM, NVMe, `performance` governor, Linux. That is the consumers' Zen
-2 class; other CPUs differ (#224 also measures Zen 5 and Raptor Lake, through the kit).
+section, newest first, measured on the project's benchmark host: NVMe, `performance` governor,
+Linux. Its CPU and memory changed on 2026-12-16, and each section names which host it used:
+
+- from 1.4.0: **the Zen 3 benchmark host**, an AMD Ryzen 9 5950X (16 cores / 32 threads, SMT on)
+  with 62 GB RAM;
+- before that: **the Zen 2 benchmark host**, an AMD Ryzen 9 3950X (16 cores / 32 threads, SMT on)
+  with 125 GB RAM.
+
+Ratios within a section compare like with like, but absolute times from before and after the
+change do not compare. Other CPUs differ (#224 also measures Zen 5 and Raptor Lake, through the
+kit).
 
 ## Method
 
@@ -24,13 +32,13 @@ section, newest first, measured on **the Zen 2 benchmark host**: AMD Ryzen 9 395
 - **Ratio:** the newer version's median wall time over the older one's, per build; below 1
   is faster.
 
-To reproduce, from a checkout of the newer version (on the Zen 2 benchmark host, build and
+To reproduce, from a checkout of the newer version (on the benchmark host, build and
 time under the host's exclusive lock, which takes timed runs only when the machine is otherwise
 idle):
 
 ```sh
 benchmarks/compare.sh build ../cmp 3eb96dc v0.5.6   # git revisions or source directories
-benchmarks/compare.sh run ../cmp > table.md         # about 20 minutes on the Zen 2 benchmark host, about 8.6 GB of images
+benchmarks/compare.sh run ../cmp > table.md         # about 20 minutes on the Zen 2 benchmark host, about 8.6 GB of images; not yet timed on Zen 3
 ```
 
 `compare.sh run` passes extra options to `run.py`, for example `--case dst-decode-2ch-t1`.

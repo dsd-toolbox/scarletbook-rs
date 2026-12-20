@@ -17,7 +17,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use common::{S, Spec};
+use common::{AREA_TOC_LSN, S, Spec};
 use scarletbook::rewrite::{
     self, InPlaceCause, InPlaceOptions, TextEdit, TextRewriteFailure, TextRewritePlan, TextTarget, TocCopy,
     UndoRecordProblem, VerifyProblem,
@@ -282,4 +282,34 @@ fn restore_refuses_an_invalid_record() {
     // A record that isn't there.
     let r = rewrite::restore_from_undo(&path, dir.path("none.sbundo"));
     assert!(matches!(r, Err(Error::Io(_))), "{r:?}");
+}
+
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "file I/O; rewrite::in_place::tests::unedited_area_with_differing_copies_writes_nothing covers it"
+)]
+fn apply_in_place_refuses_differing_copies_of_an_unedited_area() {
+    let dir = TempDir::new("copies");
+    // A TOC-2 of the 2-channel area after the audio, differing from its TOC-1 in one byte.
+    let mut img = Spec::simple().build();
+    let toc2 = img.len() / S;
+    let copy = img[AREA_TOC_LSN * S..(AREA_TOC_LSN + 6) * S].to_vec();
+    img.extend_from_slice(&copy);
+    for m in [510, 520, 530] {
+        img[m * S + 68..m * S + 72].copy_from_slice(&(toc2 as u32).to_be_bytes());
+    }
+    img[(toc2 + 4) * S + 2000] ^= 0x80;
+    let path = dir.path("disc.iso");
+    fs::write(&path, &img).unwrap();
+    // Only the disc text is edited, so the plan doesn't compare the area's copies (9.4
+    // item 5), but the verify would (TODO(sacd-spec#60)): refused before anything is
+    // written.
+    let p = plan_file(&path, &edits()[..1]);
+    let f = failure(p.apply_in_place(&path, InPlaceOptions::new()));
+    let TextRewriteFailure::TocCopiesDiffer { copies, .. } = &f else { panic!("{f:?}") };
+    assert!(matches!(&copies[..], [c] if c.copy == TocCopy::Toc2(TWO) && !c.unreadable), "{copies:?}");
+    assert_eq!(Error::from(f).class(), ErrorClass::Usage);
+    assert!(fs::read(&path).unwrap() == img, "the image is byte for byte as it was");
+    assert_eq!(dir.names(), ["disc.iso"], "no undo record and no temporary file");
 }

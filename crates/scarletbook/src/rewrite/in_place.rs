@@ -9,7 +9,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use super::apply::{TempFile, temp_name};
+use super::apply::{TempFile, area_copy_issues, temp_name};
 use super::{TextRewriteFailure, TextRewritePlan, VerifyProblem, list};
 use crate::Disc;
 use crate::error::Error;
@@ -134,7 +134,8 @@ struct UndoRecord {
 
 impl UndoRecord {
     /// The record of `plan` for `image`, read from the image: the sectors the plan writes
-    /// must already have been compared with the plan.
+    /// must already have been compared with the plan. It refuses an image whose verify is
+    /// certain to fail ([`TextRewriteFailure::TocCopiesDiffer`]).
     fn of<R: Read + Seek>(plan: &TextRewritePlan, image: &mut R) -> Result<Self, Error> {
         let sectors: Vec<(u64, Vec<u8>, Vec<u8>)> =
             plan.sector_writes().map(|w| (w.lsn, w.original.to_vec(), w.data.to_vec())).collect();
@@ -142,7 +143,13 @@ impl UndoRecord {
         // anyone, would show.
         let mut context = vec![(u64::from(MASTER_TOC_LSN), 30)];
         {
-            let disc = Disc::options().with_format(plan.format).open(&mut *image)?;
+            let mut disc = Disc::options().with_format(plan.format).open(&mut *image)?;
+            // The copies the verify compares (9.9 item 5): if one differs, the verify is
+            // certain to fail, so nothing is written (TODO(sacd-spec#60)).
+            let copies = area_copy_issues(&mut disc)?;
+            if !copies.is_empty() {
+                return Err(TextRewriteFailure::TocCopiesDiffer { copies }.into());
+            }
             let toc = disc.toc();
             for a in &toc.areas {
                 let ptr = toc.master.pointer(a.slot);
@@ -458,8 +465,8 @@ impl TextRewritePlan {
     /// # Errors
     ///
     /// - [`Error::TextRewriteFailed`], with:
-    ///   - [`TextRewriteFailure::UndoRecordExists`] or [`TextRewriteFailure::SourceChanged`]:
-    ///     nothing was written;
+    ///   - [`TextRewriteFailure::UndoRecordExists`], [`TextRewriteFailure::SourceChanged`]
+    ///     or [`TextRewriteFailure::TocCopiesDiffer`]: nothing was written;
     ///   - [`TextRewriteFailure::RolledBack`]: writing or the verify failed, and the image
     ///     was restored from the undo record, verified, and the record removed;
     ///   - [`TextRewriteFailure::RollbackFailed`]: writing or the verify failed, and so
@@ -499,7 +506,8 @@ impl TextRewritePlan {
         image: &mut S,
         save: impl FnOnce(&UndoRecord) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        // 1. The image as planned, or nothing is written.
+        // 1. The image as planned, and every area's TOC copies identical, or nothing is
+        //    written (the latter in `UndoRecord::of`).
         self.check_sectors(image, true)?;
         let record = UndoRecord::of(self, image)?;
         // 2. The undo record, on storage before the image is touched.
@@ -573,7 +581,7 @@ mod tests {
 
     use super::common::{S, Spec};
     use super::*;
-    use crate::rewrite::{TextEdit, TextTarget};
+    use crate::rewrite::{TextEdit, TextTarget, TocCopy};
     use crate::toc::{AreaTextItem, DiscTextItem, TrackTextItem};
     use crate::{ErrorClass, Slot};
 
@@ -807,6 +815,32 @@ mod tests {
         let r = p.in_place_steps(&mut mem, |_| Err(Error::Io(io::Error::other("full"))));
         assert!(matches!(r, Err(Error::Io(_))));
         assert!(mem.data() == img);
+    }
+
+    #[test]
+    fn unedited_area_with_differing_copies_writes_nothing() {
+        // A TOC-2 of the 2-channel area after the audio, differing in one byte; only the
+        // disc text is edited, so the plan doesn't compare the area's copies.
+        let mut img = Spec::simple().build();
+        let toc2 = (img.len() / S) as u32;
+        let copy = img[540 * S..546 * S].to_vec();
+        img.extend_from_slice(&copy);
+        for m in [510, 520, 530] {
+            img[m * S + 68..m * S + 72].copy_from_slice(&toc2.to_be_bytes());
+        }
+        img[(toc2 as usize + 4) * S + 2000] ^= 0x80;
+        let p = Disc::open(Cursor::new(img.clone())).unwrap().plan_text_rewrite(&edits()[..1]).unwrap();
+        let mut mem = Stop::mem(&img);
+        let (r, rec) = apply(&p, &mut mem);
+        let f = failure(r);
+        let TextRewriteFailure::TocCopiesDiffer { copies } = &f else { panic!("{f:?}") };
+        assert_eq!(
+            (copies.len(), copies[0].copy, copies[0].unreadable),
+            (1, TocCopy::Toc2(Slot::TwoChannel), false)
+        );
+        assert_eq!(Error::from(f).class(), ErrorClass::Usage);
+        assert!(rec.is_none(), "no record");
+        assert!(mem.data() == img, "nothing is written");
     }
 
     #[test]

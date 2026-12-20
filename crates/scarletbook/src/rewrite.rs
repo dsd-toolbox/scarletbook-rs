@@ -605,7 +605,11 @@ pub struct SectorWrite<'a> {
 ///    ([`TextRewriteFailure::UndoRecordExists`]). It reads every sector the plan writes
 ///    from the image and compares it with the bytes planned over, and the image's length
 ///    with the plan's, as [`apply_to_copy`](TextRewritePlan::apply_to_copy) does. If
-///    anything differs, nothing is written ([`TextRewriteFailure::SourceChanged`]).
+///    anything differs, nothing is written ([`TextRewriteFailure::SourceChanged`]). It
+///    also compares TOC-1 and TOC-2 of every area, edited or not, as the verify (step 4)
+///    will, and refuses, writing nothing, if they differ or can't be read
+///    ([`TextRewriteFailure::TocCopiesDiffer`]): the plan compares only the edited areas'
+///    copies (9.4 item 5), and the verify would then be certain to fail.
 /// 2. It writes the undo record (below) to a temporary file in the record's directory,
 ///    syncs it, renames it to the record's path, and syncs the directory (on Unix). The
 ///    image has not been touched yet.

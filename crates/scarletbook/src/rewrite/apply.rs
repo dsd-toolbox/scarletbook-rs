@@ -126,6 +126,17 @@ pub enum TextRewriteFailure {
         /// Every problem found.
         problems: Vec<VerifyProblem>,
     },
+    /// In place: a TOC copy that the verify compares can't be read, or differs from its
+    /// TOC-1, in an area the plan does not compare because it has no edit (9.4 item 5),
+    /// so the rewrite's verify would fail. Nothing was written. With
+    /// [`TextRewritePlan::apply_to_copy`] the same image fails its verify, and no target
+    /// is left.
+    #[error("TOC copies differ: {}", list(.copies.iter().map(|c| &c.copy)))]
+    #[non_exhaustive]
+    TocCopiesDiffer {
+        /// Every copy that can't be read or differs.
+        copies: Vec<TocCopyIssue>,
+    },
     /// In place: a file exists at the undo record's path. It may be the record of an
     /// earlier in-place rewrite that is still needed. Nothing was written.
     #[error("a file exists at the undo record's path {}", .path.display())]
@@ -443,16 +454,6 @@ impl TextRewritePlan {
                 problems.push(VerifyProblem::ItemDiffers { target: f.target });
             }
         }
-        // The copies of each area the reader yields, as (slot, TOC-1, TOC-2, size).
-        let areas: Vec<(Slot, u64, u64, usize)> = toc
-            .areas
-            .iter()
-            .map(|a| {
-                let ptr = toc.master.pointer(a.slot);
-                (a.slot, u64::from(ptr.toc1_lsn), u64::from(ptr.toc2_lsn), usize::from(ptr.toc_sectors))
-            })
-            .collect();
-
         let img = disc.image_mut();
         for w in self.sector_writes() {
             if read_run(img, w.lsn, 1)?.as_deref() != Some(w.data) {
@@ -474,27 +475,43 @@ impl TextRewritePlan {
                     .push(VerifyProblem::CopyDiffers(TocCopyIssue { copy: TocCopy::Master(n), unreadable }));
             }
         }
-        // TODO(sacd-spec#60): 9.9 item 5 is read as covering every area's copies, edited or
-        // not; 9.4 item 5 compares only the edited areas' copies before writing.
-        for (slot, toc1, toc2, t) in areas {
-            if toc2 == 0 {
-                continue;
-            }
-            let one = read_run(img, toc1, t)?;
-            let two = read_run(img, toc2, t)?;
-            if one.is_none() {
-                problems.push(VerifyProblem::CopyDiffers(TocCopyIssue {
-                    copy: TocCopy::Toc1(slot),
-                    unreadable: true,
-                }));
-            }
-            if two.is_none() || (one.is_some() && two != one) {
-                let unreadable = two.is_none();
-                problems
-                    .push(VerifyProblem::CopyDiffers(TocCopyIssue { copy: TocCopy::Toc2(slot), unreadable }));
-            }
-        }
-        img.release_buffer();
+        problems.extend(area_copy_issues(&mut disc)?.into_iter().map(VerifyProblem::CopyDiffers));
+        disc.image_mut().release_buffer();
         Ok(problems)
     }
+}
+
+/// The TOC copies of every area `disc` yields that has a TOC-2, edited or not, that can't
+/// be read or differ (the TOC-2 is named when they differ), for the verify (9.9 item 5)
+/// and, before an in-place rewrite writes anything, to refuse one whose verify would fail.
+///
+/// TODO(sacd-spec#60): 9.9 item 5 is read as covering every area's copies, edited or not;
+/// 9.4 item 5 compares only the edited areas' copies before writing.
+pub(super) fn area_copy_issues<R: Read + Seek>(disc: &mut Disc<R>) -> Result<Vec<TocCopyIssue>, Error> {
+    let toc = disc.toc();
+    // The copies of each area the reader yields, as (slot, TOC-1, TOC-2, size).
+    let areas: Vec<(Slot, u64, u64, usize)> = toc
+        .areas
+        .iter()
+        .map(|a| {
+            let ptr = toc.master.pointer(a.slot);
+            (a.slot, u64::from(ptr.toc1_lsn), u64::from(ptr.toc2_lsn), usize::from(ptr.toc_sectors))
+        })
+        .collect();
+    let img = disc.image_mut();
+    let mut issues = Vec::new();
+    for (slot, toc1, toc2, t) in areas {
+        if toc2 == 0 {
+            continue;
+        }
+        let one = read_run(img, toc1, t)?;
+        let two = read_run(img, toc2, t)?;
+        if one.is_none() {
+            issues.push(TocCopyIssue { copy: TocCopy::Toc1(slot), unreadable: true });
+        }
+        if two.is_none() || (one.is_some() && two != one) {
+            issues.push(TocCopyIssue { copy: TocCopy::Toc2(slot), unreadable: two.is_none() });
+        }
+    }
+    Ok(issues)
 }

@@ -923,7 +923,10 @@ fn read_master<R: Read + Seek>(
     let (buf, lsn) = match master_copy(img, MASTER_TOC_LSN, img.toc_recovery()) {
         Ok(buf) => (buf, MASTER_TOC_LSN),
         Err(first) if img.toc_recovery() => {
-            // 1.5.3 items 2 and 5: the first usable copy, else the error of LSN 510.
+            // 1.5.3 items 2 and 5: the first usable copy, else the error of LSN 510. A copy
+            // whose 10-sector read fails with an I/O error is not usable, like one whose sectors
+            // are missing. TODO(sacd-spec#63): 1.5.3 item 1 and 1.3 define a failed read only
+            // as missing sectors.
             let mut found = None;
             for lsn in MASTER_TOC_COPIES {
                 if let Ok(buf) = master_copy(img, lsn, true) {

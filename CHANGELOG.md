@@ -19,7 +19,7 @@ from 0.5.8).
 - **Safety:** both ways of applying re-read every sector they write and refuse if the image changed since the plan, and both verify the result by re-opening it (9.9 item 5). A copy is written to a temporary file and renamed only once verified; an in-place rewrite that fails is rolled back from its undo record. Failures are the new `Error::TextRewriteFailed`, refusals `Error::TextRewriteRefused`.
 - **Also:** the C library reports the commit it was built from again in `sb_build_info()`, which 1.4.0's archives gave as `commit=unknown` after the repository moved (#530, #531), and the release now fails if a packaged C library does not report the tagged commit (#532). Links name `dsd-toolbox` (#529), and shared dependencies are declared once for the workspace (#523), with the published crates' dependencies unchanged.
 - **Checked against 1.4.0:** `cargo semver-checks` finds nothing that needs a major bump for scarletbook (minor release type) or scarletbook-ffi (patch and minor release types); the C ABI matches `abi/abi-2.txt` (`SB_ABI_VERSION` 2). `scarletbook-ffi` changes only in how it maps the two new Rust errors and in its build-info commit; it takes 1.5.0 because its version follows the workspace's.
-SPEED_PLACEHOLDER
+- **Speed:** the 1.4.0 → 1.5.0 table is pending (benchmarks/RESULTS.md).
 
 ### Added
 

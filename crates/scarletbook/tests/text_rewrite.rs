@@ -173,6 +173,33 @@ fn master_copies_differ() {
     );
 }
 
+/// A master TOC recovered from a copy (specification 1, 1.5.3, the reader's default) is
+/// refused: specification 9 reads LSN 510, which differs from the copies (1.5.3 item 7).
+#[test]
+fn master_copy_recovered_is_refused() {
+    let edit = [TextEdit::new(area(AreaTextItem::Copyright), "X")];
+    // A bad signature, and a version major number of 99, at LSN 510.
+    for (at, byte) in [(0, 0u8), (8, 99)] {
+        let mut img = Spec::simple().build();
+        img[510 * S + at] = byte;
+        let disc = Disc::open(Cursor::new(img.clone())).unwrap();
+        assert_eq!(disc.toc().master_toc_lsn, 520);
+        let r = refusal(&img, &edit);
+        assert_eq!(r.code(), "toc-copies-differ");
+        let TextRewriteRefusal::TocCopiesDiffer { copies, .. } = r else { panic!() };
+        assert_eq!(
+            copies.iter().map(|c| (c.copy, c.unreadable)).collect::<Vec<_>>(),
+            [(TocCopy::Master(2), false), (TocCopy::Master(3), false)]
+        );
+        // Without recovery the image is not read at all (9.4 item 1).
+        let image = scarletbook::Image::options().with_toc_recovery(false).open(Cursor::new(img)).ok();
+        if let Some(mut image) = image {
+            let e = scarletbook::rewrite::plan(&mut image, &edit).unwrap_err();
+            assert_eq!(e.class(), ErrorClass::Rejected, "{e:?}");
+        }
+    }
+}
+
 /// A reader whose bytes `[bad.0, bad.1)` can't be read.
 struct Unreadable {
     inner: Cursor<Vec<u8>>,

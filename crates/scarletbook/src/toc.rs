@@ -28,7 +28,7 @@
 use std::io::{Read, Seek};
 
 use crate::error::{Error, Slot, Warning, WarningCode};
-use crate::image::{Image, MASTER_TOC_LSN, ReadOutcome, SECTOR_SIZE, SectorFormat};
+use crate::image::{Image, MASTER_TOC_COPIES, MASTER_TOC_LSN, ReadOutcome, SECTOR_SIZE, SectorFormat};
 use crate::log::{Log, sb_log};
 use crate::text::{self, Charset};
 
@@ -45,6 +45,10 @@ pub struct Toc {
     pub sectors: u64,
     /// The master TOC.
     pub master: MasterToc,
+    /// The LSN the master TOC was read from: [`MASTER_TOC_LSN`] (510), or the LSN of the
+    /// copy used, 520 or 530, when it was recovered from a copy (specification 1, 1.5.3;
+    /// [`crate::ImageOptions::with_toc_recovery`]).
+    pub master_toc_lsn: u32,
     /// The areas, in slot order (specification 3, 3.1).
     pub areas: Vec<Area>,
 }
@@ -779,7 +783,7 @@ pub(crate) fn read_toc<R: Read + Seek>(
         img.len()
     );
     let mut warnings = Warnings { list: Vec::new(), log };
-    let (master, master_digest) = read_master(img, &mut warnings)?;
+    let (master, master_digest, master_toc_lsn) = read_master(img, &mut warnings)?;
     let mut areas = Vec::new();
     let mut area_digests = Vec::new();
     let mut stored = TocStored::default();
@@ -817,7 +821,7 @@ pub(crate) fn read_toc<R: Read + Seek>(
     sb_log!(&warnings.log, Info, "TOC read: {} areas, {} warnings", areas.len(), warnings.list.len());
     let digests = TocDigests { master: master_digest, areas: area_digests };
     Ok((
-        Toc { sector_format: img.format(), sectors: img.sector_count(), master, areas },
+        Toc { sector_format: img.format(), sectors: img.sector_count(), master, master_toc_lsn, areas },
         warnings.list,
         digests,
         stored,
@@ -845,7 +849,8 @@ impl TocStored {
     }
 }
 
-/// Digests of the TOC sectors a parse used: the master TOC sector at LSN 510 and, for each
+/// Digests of the TOC sectors a parse used: the first master TOC sector, at LSN 510 or at
+/// the copy the master TOC was recovered from ([`Toc::master_toc_lsn`]), and, for each
 /// area in [`Toc::areas`] order, the area TOC copy used (`toc_sectors` sectors at
 /// `toc_lsn`). Two images with different digests are different images.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -863,7 +868,7 @@ impl TocDigests {
     /// [`Error::Io`] if a read fails.
     pub(crate) fn of<R: Read + Seek>(img: &mut Image<R>, toc: &Toc) -> Result<Option<Self>, Error> {
         let mut sector = vec![0u8; SECTOR_SIZE];
-        if img.read_into(u64::from(MASTER_TOC_LSN), &mut sector)? == ReadOutcome::OutOfRange {
+        if img.read_into(u64::from(toc.master_toc_lsn), &mut sector)? == ReadOutcome::OutOfRange {
             return Ok(None);
         }
         let master = toc_digest(&sector);
@@ -908,34 +913,44 @@ fn toc_digest(bytes: &[u8]) -> u64 {
     h ^ (h >> 29)
 }
 
+/// Reads the master TOC (specification 2, 2.2): from LSN 510 or, with recovery, from the
+/// first usable copy (specification 1, 1.5.3). Returns it with the digest of its first
+/// sector and the LSN it was read from.
 fn read_master<R: Read + Seek>(
     img: &mut Image<R>,
     warnings: &mut Warnings,
-) -> Result<(MasterToc, u64), Error> {
-    let mut buf = vec![0u8; 10 * SECTOR_SIZE];
-    if img.read_into(u64::from(MASTER_TOC_LSN), &mut buf)? == ReadOutcome::OutOfRange {
-        sb_log!(&warnings.log, Info, "rejected: master TOC at LSN {MASTER_TOC_LSN} truncated");
-        return Err(Error::MasterTocTruncated);
-    }
+) -> Result<(MasterToc, u64, u32), Error> {
+    let (buf, lsn) = match master_copy(img, MASTER_TOC_LSN, img.toc_recovery()) {
+        Ok(buf) => (buf, MASTER_TOC_LSN),
+        Err(first) if img.toc_recovery() => {
+            // 1.5.3 items 2 and 5: the first usable copy, else the error of LSN 510.
+            let mut found = None;
+            for lsn in MASTER_TOC_COPIES {
+                if let Ok(buf) = master_copy(img, lsn, true) {
+                    found = Some((buf, lsn));
+                    break;
+                }
+            }
+            let Some((buf, lsn)) = found else {
+                sb_log!(&warnings.log, Info, "rejected: no master TOC copy can be used");
+                return Err(first);
+            };
+            sb_log!(
+                &warnings.log,
+                Info,
+                "master TOC at LSN {MASTER_TOC_LSN} cannot be used: copy at LSN {lsn} used"
+            );
+            // Item 4; master-toc-copies-differ is not reported (1.5.1 item 3).
+            warnings.push(Warning { lsn: Some(lsn), ..Warning::disc(WarningCode::MasterTocCopyUsed) });
+            (buf, lsn)
+        }
+        Err(e) => return Err(e),
+    };
     let s0 = sub(&buf, 0, SECTOR_SIZE);
-    if sub(s0, 0, 8) != b"SACDMTOC" {
-        sb_log!(&warnings.log, Info, "rejected: no master TOC signature at LSN {MASTER_TOC_LSN}");
-        return Err(Error::NotScarletbook);
-    }
     let version = Version { major: byte(s0, 8), minor: byte(s0, 9) };
-    if version.major > 1 {
-        sb_log!(&warnings.log, Info, "rejected: master TOC version {}.{}", version.major, version.minor);
-        return Err(Error::MasterTocVersionUnsupported { major: version.major, minor: version.minor });
-    }
-    sb_log!(
-        &warnings.log,
-        Info,
-        "master TOC at LSN {MASTER_TOC_LSN} used, version {}.{}",
-        version.major,
-        version.minor
-    );
+    sb_log!(&warnings.log, Info, "master TOC at LSN {lsn} used, version {}.{}", version.major, version.minor);
     // LSN 510 is accepted: compare the copies (specification 1, 1.5.1 item 3).
-    if master_copies_differ(img, &buf) {
+    if lsn == MASTER_TOC_LSN && master_copies_differ(img, &buf) {
         warnings.push(Warning::disc(WarningCode::MasterTocCopiesDiffer));
     }
     let text_channel_count = byte(s0, 128);
@@ -991,11 +1006,49 @@ fn read_master<R: Read + Seek>(
         text: disc_text,
         manufacturer,
     };
-    Ok((master, toc_digest(s0)))
+    Ok((master, toc_digest(s0), lsn))
 }
 
-/// LSNs of the master TOC copies (specification 1, 1.5).
-const MASTER_TOC_COPIES: [u32; 2] = [520, 530];
+/// The 10 sectors of the master TOC copy at `lsn` if it is usable: they can be read as one
+/// read, they begin with `SACDMTOC` and the version major number is 0 or 1 (specification
+/// 2, 2.2 items 1 to 3; specification 1, 1.5.3 item 1). Otherwise the rejection the copy
+/// gives (specification 7, 7.7.1), or [`Error::Io`] if the read fails; with recovery
+/// (`recover`) the caller then tries the next copy, and the log says the copy cannot be used
+/// rather than that the image is rejected.
+fn master_copy<R: Read + Seek>(img: &mut Image<R>, lsn: u32, recover: bool) -> Result<Vec<u8>, Error> {
+    let verdict = if recover { "cannot be used" } else { "rejected" };
+    let mut buf = vec![0u8; 10 * SECTOR_SIZE];
+    let outcome = match img.read_into(u64::from(lsn), &mut buf) {
+        Ok(outcome) => outcome,
+        Err(e) => {
+            if recover {
+                sb_log!(img.log(), Info, "{verdict}: master TOC at LSN {lsn}: read failed: {e}");
+            }
+            return Err(e.into());
+        }
+    };
+    if outcome == ReadOutcome::OutOfRange {
+        sb_log!(img.log(), Info, "{verdict}: master TOC at LSN {lsn} truncated");
+        return Err(Error::MasterTocTruncated);
+    }
+    let s0 = sub(&buf, 0, SECTOR_SIZE);
+    if sub(s0, 0, 8) != b"SACDMTOC" {
+        sb_log!(img.log(), Info, "{verdict}: no master TOC signature at LSN {lsn}");
+        return Err(Error::NotScarletbook);
+    }
+    let version = Version { major: byte(s0, 8), minor: byte(s0, 9) };
+    if version.major > 1 {
+        sb_log!(
+            img.log(),
+            Info,
+            "{verdict}: master TOC at LSN {lsn}: version {}.{}",
+            version.major,
+            version.minor
+        );
+        return Err(Error::MasterTocVersionUnsupported { major: version.major, minor: version.minor });
+    }
+    Ok(buf)
+}
 
 /// Whether a master TOC copy that can be read differs from LSN 510 to 519 in any of its
 /// 20 480 bytes (specification 1, 1.5.1 item 3).

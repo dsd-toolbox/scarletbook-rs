@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Recovery of the master TOC from its copies at LSN 520 and 530 (specification 1, 1.5.3):
+//! each rule of the choice of a usable copy (item 1: one read of 10 sectors, `SACDMTOC`, a
+//! version major number of 0 or 1), the choice (item 2), detection (item 3), the warning
+//! (item 4), no usable copy (item 5), and an intact disc read exactly as without recovery.
+//!
+//! Small plain images (about 1.1 MB); under Miri each rule runs in the plain format only,
+//! and the raw formats (the same code path after detection) run without Miri.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::cell::RefCell;
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
+use std::rc::Rc;
+
+use common::{S, Spec};
+use scarletbook::{Disc, Error, Image, MASTER_TOC_LSN, SectorFormat, Warning, WarningCode};
+
+/// The sector formats each rule runs in: all three, or the plain one under Miri.
+fn formats() -> &'static [SectorFormat] {
+    if cfg!(miri) { &[SectorFormat::Plain] } else { &SectorFormat::DETECTION_ORDER }
+}
+
+/// `plain` stored in `format`: each 2048-byte sector at `D` in a stored sector of `P` bytes,
+/// the other bytes 0xA5.
+fn stored(plain: &[u8], format: SectorFormat) -> Vec<u8> {
+    let (p, d) = (format.stored_size() as usize, format.data_offset() as usize);
+    let mut out = Vec::with_capacity(plain.len() / S * p);
+    for sector in plain.chunks_exact(S) {
+        let start = out.len();
+        out.resize(start + p, 0xA5);
+        out[start + d..start + d + S].copy_from_slice(sector);
+    }
+    out
+}
+
+/// The 10 sectors of the master TOC copy at `lsn` of a plain image.
+fn copy(img: &mut [u8], lsn: usize) -> &mut [u8] {
+    &mut img[lsn * S..(lsn + 10) * S]
+}
+
+fn open(img: Vec<u8>, recover: bool) -> Result<Disc<Cursor<Vec<u8>>>, Error> {
+    Disc::options().with_toc_recovery(recover).open(Cursor::new(img))
+}
+
+fn copy_used(disc: &Disc<impl Read + Seek>) -> Vec<Option<u32>> {
+    disc.warnings().iter().filter(|w| w.code == WarningCode::MasterTocCopyUsed).map(|w| w.lsn).collect()
+}
+
+fn copies_differ(disc: &Disc<impl Read + Seek>) -> usize {
+    disc.warnings().iter().filter(|w| w.code == WarningCode::MasterTocCopiesDiffer).count()
+}
+
+/// `plain`, damaged by `damage`, read in each format with recovery: the copy at
+/// `expected` is used, with its warning and no `master-toc-copies-differ`; without
+/// recovery, `strict` is the outcome.
+fn check_recovered(damage: impl Fn(&mut [u8]), expected: u32, strict: impl Fn(&Error) -> bool) {
+    let mut plain = Spec::simple().build();
+    damage(&mut plain);
+    for &format in formats() {
+        let img = stored(&plain, format);
+        let disc = open(img.clone(), true).unwrap_or_else(|e| panic!("{format:?}: {e}"));
+        assert_eq!(disc.toc().sector_format, format);
+        assert_eq!(disc.toc().master_toc_lsn, expected, "{format:?}");
+        assert_eq!(copy_used(&disc), [Some(expected)], "{format:?}: reported once, with the copy's LSN");
+        assert_eq!(copies_differ(&disc), 0, "{format:?}: not reported with master-toc-copy-used");
+        assert_eq!(disc.toc().master.album_catalog_number, "CAT-1");
+        assert_eq!(disc.toc().areas.len(), 1);
+        let e = open(img, false).err().unwrap_or_else(|| panic!("{format:?}: accepted without recovery"));
+        assert!(strict(&e), "{format:?}: {e:?}");
+    }
+}
+
+/// Bad signature at LSN 510 (detection finds the format at LSN 520, item 3): copy 2.
+#[test]
+fn bad_signature_uses_copy_2() {
+    check_recovered(
+        |img| copy(img, 510)[..8].copy_from_slice(b"SACDXXXX"),
+        520,
+        |e| matches!(e, Error::NotScarletbook),
+    );
+}
+
+/// Bad signature at LSN 510 and 520 (detection finds the format at LSN 530): copy 3.
+#[test]
+fn bad_signatures_use_copy_3() {
+    check_recovered(
+        |img| {
+            copy(img, 510).fill(0);
+            copy(img, 520)[..8].fill(0);
+        },
+        530,
+        |e| matches!(e, Error::NotScarletbook),
+    );
+}
+
+/// Version major 99 at LSN 510, found by detection at LSN 510 as usual: copy 2.
+#[test]
+fn version_99_uses_copy_2() {
+    check_recovered(
+        |img| copy(img, 510)[8] = 99,
+        520,
+        |e| matches!(e, Error::MasterTocVersionUnsupported { major: 99, minor: 20, .. }),
+    );
+}
+
+/// Version major 2 at LSN 510 and 99 at LSN 520: copy 3.
+#[test]
+fn version_99_twice_uses_copy_3() {
+    check_recovered(
+        |img| {
+            copy(img, 510)[8] = 2;
+            copy(img, 520)[8] = 99;
+        },
+        530,
+        |e| matches!(e, Error::MasterTocVersionUnsupported { major: 2, .. }),
+    );
+}
+
+/// No usable copy: the error of LSN 510 (item 5), the copies' own errors aside.
+#[test]
+fn no_usable_copy_gives_the_error_of_510() {
+    let base = Spec::simple().build();
+    let mut zero = base.clone();
+    for lsn in [510, 520, 530] {
+        copy(&mut zero, lsn).fill(0);
+    }
+    let mut version = base.clone();
+    copy(&mut version, 510)[8] = 2;
+    copy(&mut version, 520)[8] = 3;
+    copy(&mut version, 530).fill(0);
+    let mut sig_then_version = base;
+    copy(&mut sig_then_version, 510)[..8].fill(0);
+    copy(&mut sig_then_version, 520)[8] = 7;
+    copy(&mut sig_then_version, 530)[..8].fill(0);
+    for &format in formats() {
+        for recover in [true, false] {
+            let what = format!("{format:?}, recovery {recover}");
+            let e = open(stored(&zero, format), recover).err().unwrap();
+            assert!(matches!(e, Error::NotScarletbook), "{what}: {e:?}");
+            let e = open(stored(&version, format), recover).err().unwrap();
+            assert!(matches!(e, Error::MasterTocVersionUnsupported { major: 2, .. }), "{what}: {e:?}");
+            // Detection finds the format at LSN 520, whose copy is not usable: the error is
+            // that of LSN 510, which has no signature.
+            let e = open(stored(&sig_then_version, format), recover).err().unwrap();
+            assert!(matches!(e, Error::NotScarletbook), "{what}: {e:?}");
+        }
+    }
+}
+
+/// A reader whose bytes `[bad.0, bad.1)` fail with an I/O error.
+struct Failing {
+    inner: Cursor<Vec<u8>>,
+    bad: Vec<(u64, u64)>,
+}
+
+impl Read for Failing {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let (pos, end) = (self.inner.position(), self.inner.position() + buf.len() as u64);
+        if self.bad.iter().any(|&(a, b)| pos < b && end > a) {
+            return Err(io::Error::other("injected failure"));
+        }
+        self.inner.read(buf)
+    }
+}
+
+impl Seek for Failing {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.inner.seek(pos)
+    }
+}
+
+/// The bytes of the master TOC copy at `lsn` in `format` after its signature: a read of
+/// the 10 sectors fails there, the detection's read of the signature does not.
+fn after_signature(lsn: u64, format: SectorFormat) -> (u64, u64) {
+    let p = format.stored_size();
+    (lsn * p + format.data_offset() + 8, (lsn + 10) * p)
+}
+
+/// A read of the 10 sectors that fails (item 1): the next copy; with none, the error of
+/// LSN 510; without recovery, the error of LSN 510. The format is chosen, since the failing
+/// bytes of one format can hold the signature position of another.
+#[test]
+fn failed_read_uses_the_next_copy() {
+    let plain = Spec::simple().build();
+    for &format in formats() {
+        let img = stored(&plain, format);
+        let reader = |lsns: &[u64]| Failing {
+            inner: Cursor::new(img.clone()),
+            bad: lsns.iter().map(|&l| after_signature(l, format)).collect(),
+        };
+        let open = |lsns: &[u64], recover: bool| {
+            Disc::options().with_format(format).with_toc_recovery(recover).open(reader(lsns))
+        };
+        let disc = open(&[510], true).unwrap();
+        assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (520, vec![Some(520)]), "{format:?}");
+        let disc = open(&[510, 520], true).unwrap();
+        assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (530, vec![Some(530)]), "{format:?}");
+        let e = open(&[510, 520, 530], true).err().unwrap();
+        assert!(matches!(e, Error::Io(_)), "{format:?}: {e:?}");
+        let e = open(&[510], false).err().unwrap();
+        assert!(matches!(e, Error::Io(_)), "{format:?}: {e:?}");
+        // LSN 510 usable: a copy whose read fails is neither used nor compared.
+        let disc = open(&[520], true).unwrap();
+        assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (510, vec![]), "{format:?}");
+        assert_eq!(copies_differ(&disc), 0);
+    }
+}
+
+/// An image that ends inside the master TOC at LSN 510 has no copies: rejected in both
+/// modes with `master-toc-truncated`.
+#[test]
+fn truncated_master_toc() {
+    let mut img = Spec::simple().build();
+    img.truncate(515 * S);
+    for recover in [true, false] {
+        let e = open(img.clone(), recover).err().unwrap();
+        assert!(matches!(e, Error::MasterTocTruncated), "{e:?}");
+    }
+}
+
+/// Raw 2064-byte sectors whose user data at LSN 510 to 519 is zero: the format is found
+/// from the signature at LSN 520 (item 3). The same as `recovery-master-2064` of the corpus,
+/// on a small image.
+#[test]
+fn raw_2064_found_at_520() {
+    let mut plain = Spec::simple().build();
+    copy(&mut plain, 510).fill(0);
+    let img = stored(&plain, SectorFormat::Raw2064);
+    let image = Image::options().open(Cursor::new(img.clone())).unwrap();
+    assert_eq!(image.format(), SectorFormat::Raw2064);
+    assert!(matches!(
+        Image::options().with_toc_recovery(false).open(Cursor::new(img.clone())),
+        Err(Error::NotScarletbook)
+    ));
+    let disc = Disc::from_image(image).unwrap();
+    assert_eq!((disc.toc().sector_format, disc.toc().master_toc_lsn), (SectorFormat::Raw2064, 520));
+    assert_eq!(disc.toc().sectors, (img.len() / 2064) as u64);
+}
+
+/// A format chosen by the caller: no detection, the same choice of copy.
+#[test]
+fn chosen_format_uses_a_copy() {
+    let mut plain = Spec::simple().build();
+    copy(&mut plain, 510)[..8].fill(0);
+    let disc = Disc::options().with_format(SectorFormat::Plain).open(Cursor::new(plain.clone())).unwrap();
+    assert_eq!(copy_used(&disc), [Some(520)]);
+    let strict = Disc::options().with_format(SectorFormat::Plain).with_toc_recovery(false);
+    assert!(matches!(strict.open(Cursor::new(plain)), Err(Error::NotScarletbook)));
+}
+
+/// LSN 510 usable: used, whatever the copies hold (item 2); compared as before.
+#[test]
+fn first_usable_copy_is_used() {
+    let mut img = Spec::simple().build();
+    copy(&mut img, 520).fill(0);
+    copy(&mut img, 530).fill(0);
+    let disc = open(img, true).unwrap();
+    assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (MASTER_TOC_LSN, vec![]));
+    assert_eq!(copies_differ(&disc), 1);
+}
+
+/// The chosen copy is read as it stands, all 10 sectors from it (items 1 and 2): its own
+/// catalog number, text and manufacturer sector, none of them from another copy.
+#[test]
+fn chosen_copy_is_read_as_it_stands() {
+    let mut img = Spec::simple().build();
+    copy(&mut img, 510)[8] = 99;
+    let c2 = copy(&mut img, 520);
+    c2[24..29].copy_from_slice(b"CAT-2");
+    c2[S + 48..S + 58].copy_from_slice(b"Copy two\0\0");
+    c2[9 * S..9 * S + 8].fill(0);
+    let disc = open(img, true).unwrap();
+    let master = &disc.toc().master;
+    assert_eq!(master.album_catalog_number, "CAT-2");
+    assert_eq!(master.text.album_title.as_deref(), Some("Copy two"));
+    assert_eq!(master.manufacturer, None);
+    let mut codes: Vec<WarningCode> = disc.warnings().iter().map(|w| w.code).collect();
+    codes.sort();
+    assert_eq!(codes, [WarningCode::ManufacturerMissing, WarningCode::MasterTocCopyUsed]);
+}
+
+/// The warning: the copy's LSN, no slot or track, once.
+#[test]
+fn the_warning() {
+    let mut img = Spec::simple().build();
+    copy(&mut img, 510).fill(0);
+    let disc = open(img, true).unwrap();
+    let w: Vec<&Warning> =
+        disc.warnings().iter().filter(|w| w.code == WarningCode::MasterTocCopyUsed).collect();
+    assert_eq!(w.len(), 1);
+    assert_eq!((w[0].slot, w[0].track, w[0].lsn), (None, None, Some(520)));
+    assert_eq!(w[0].code.code(), "master-toc-copy-used");
+    assert_eq!(w[0].to_string(), "master-toc-copy-used (LSN 520)");
+}
+
+/// The check of another reader of the image ([`Disc::share`]) digests the master TOC copy
+/// the parse used, not LSN 510.
+#[test]
+fn share_checks_the_copy_used() {
+    let mut img = Spec::simple().build();
+    copy(&mut img, 510).fill(0);
+    let disc = open(img.clone(), true).unwrap();
+    assert_eq!(disc.toc().master_toc_lsn, 520);
+    assert!(disc.share(Cursor::new(img.clone())).is_ok());
+    let mut other = img.clone();
+    copy(&mut other, 520)[24] = b'D';
+    assert!(matches!(disc.share(Cursor::new(other)), Err(Error::InvalidArgument(_))));
+    // LSN 510 was not used: a change there alone is not seen.
+    let mut first = img;
+    copy(&mut first, 510)[100] = 1;
+    assert!(disc.share(Cursor::new(first)).is_ok());
+}
+
+/// Every seek and read a reader is asked for: `(true, position)` for a seek, `(false,
+/// length)` for a read.
+type Trace = Rc<RefCell<Vec<(bool, u64)>>>;
+
+struct Traced<R> {
+    inner: R,
+    trace: Trace,
+}
+
+impl<R: Read> Read for Traced<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.trace.borrow_mut().push((false, buf.len() as u64));
+        self.inner.read(buf)
+    }
+}
+
+impl<R: Seek> Seek for Traced<R> {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        let at = self.inner.seek(pos)?;
+        self.trace.borrow_mut().push((true, at));
+        Ok(at)
+    }
+}
+
+/// The reads and seeks of opening `img` with recovery on or off.
+fn open_trace(img: &[u8], recover: bool) -> Vec<(bool, u64)> {
+    let trace = Trace::default();
+    let reader = Traced { inner: Cursor::new(img.to_vec()), trace: Rc::clone(&trace) };
+    let disc = Disc::options().with_toc_recovery(recover).open(reader).unwrap();
+    assert_eq!(disc.toc().master_toc_lsn, MASTER_TOC_LSN);
+    assert!(copy_used(&disc).is_empty());
+    drop(disc);
+    Rc::try_unwrap(trace).unwrap().into_inner()
+}
+
+/// An intact disc is read with exactly the same reads with recovery as without (#546),
+/// including the copy comparison of 1.5.1 item 3, which always reads LSN 520 and 530.
+#[test]
+fn intact_disc_reads_the_same() {
+    let img = Spec::simple().build();
+    for &format in formats() {
+        let img = stored(&img, format);
+        let on = open_trace(&img, true);
+        assert_eq!(on, open_trace(&img, false), "{format:?}");
+        // LSN 510 and the two copies, compared: one 10-sector read each.
+        let ten = 10 * format.stored_size();
+        assert_eq!(on.iter().filter(|&&(seek, n)| !seek && n == ten).count(), 3, "{format:?}: {on:?}");
+    }
+}
+
+/// [`intact_disc_reads_the_same`] on intact corpus images, plain and raw.
+#[test]
+#[cfg_attr(miri, ignore = "reads whole corpus images; intact_disc_reads_the_same covers the reads")]
+fn intact_corpus_images_read_the_same() {
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus/images");
+    for id in ["full-text", "dsd-stereo-mch-2064", "layout-2054", "recovery-master-first-usable"] {
+        let img = std::fs::read(dir.join(format!("{id}.iso"))).unwrap();
+        assert_eq!(open_trace(&img, true), open_trace(&img, false), "{id}");
+    }
+}

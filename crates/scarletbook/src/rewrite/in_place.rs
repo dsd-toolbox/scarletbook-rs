@@ -142,7 +142,8 @@ impl UndoRecord {
         // anyone, would show.
         let mut context = vec![(u64::from(MASTER_TOC_LSN), 30)];
         {
-            let disc = Disc::options().with_format(plan.format).open(&mut *image)?;
+            // Without TOC recovery, as the verify (specification 9, 9.9 item 5).
+            let disc = Disc::options().with_format(plan.format).with_toc_recovery(false).open(&mut *image)?;
             let toc = disc.toc();
             for a in &toc.areas {
                 let ptr = toc.master.pointer(a.slot);

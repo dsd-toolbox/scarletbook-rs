@@ -22,7 +22,13 @@ pub fn corpus_dir() -> PathBuf {
 
 /// Loads the manifest's cases.
 pub fn load_cases(corpus: &Path) -> Result<Vec<Value>, String> {
-    let text = std::fs::read_to_string(corpus.join("manifest.json")).map_err(|e| e.to_string())?;
+    load_manifest(corpus, "manifest.json")
+}
+
+/// Loads the cases of the manifest `name` of the corpus, `manifest.json` or
+/// `recovery-manifest.json` (corpus README, "Recovery manifest").
+pub fn load_manifest(corpus: &Path, name: &str) -> Result<Vec<Value>, String> {
+    let text = std::fs::read_to_string(corpus.join(name)).map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     if v["format_version"] != 1 {
         return Err("unsupported manifest format_version".into());
@@ -54,9 +60,11 @@ fn optional(code: WarningCode) -> bool {
     )
 }
 
-fn warning_key(v: &Value) -> (String, String, String) {
+/// A warning as the corpus compares it: code, area and track, and the LSN, which only
+/// `master-toc-copy-used` of the compared codes has (corpus README, "Recovery manifest").
+fn warning_key(v: &Value) -> (String, String, String, String) {
     let s = |k: &str| v.get(k).map(|x| x.to_string()).unwrap_or_default();
-    (s("code"), s("area"), s("track"))
+    (s("code"), s("area"), s("track"), s("lsn"))
 }
 
 /// What checking one case found.
@@ -483,14 +491,21 @@ pub fn check_case(corpus: &Path, case: &Value) -> Vec<String> {
     check_case_report(corpus, case).failures
 }
 
-/// Checks one case, TOC, warnings and audio.
+/// Checks one case, TOC, warnings and audio, with the reader's default TOC recovery (on).
 pub fn check_case_report(corpus: &Path, case: &Value) -> CaseReport {
+    check_case_report_with(corpus, case, true)
+}
+
+/// [`check_case_report`] with TOC recovery on or off (`DiscOptions::with_toc_recovery`):
+/// off, the reader is compared with `manifest.json` as a reader that does not recover;
+/// on, with `manifest.json` and `recovery-manifest.json` (corpus README).
+pub fn check_case_report_with(corpus: &Path, case: &Value, toc_recovery: bool) -> CaseReport {
     let mut report = CaseReport::default();
-    report.failures = check_case_inner(corpus, case, &mut report);
+    report.failures = check_case_inner(corpus, case, toc_recovery, &mut report);
     report
 }
 
-fn check_case_inner(corpus: &Path, case: &Value, report: &mut CaseReport) -> Vec<String> {
+fn check_case_inner(corpus: &Path, case: &Value, toc_recovery: bool, report: &mut CaseReport) -> Vec<String> {
     let mut fails = Vec::new();
     let path = image_path(corpus, case);
     let mut bytes = Vec::new();
@@ -506,7 +521,7 @@ fn check_case_inner(corpus: &Path, case: &Value, report: &mut CaseReport) -> Vec
         Ok(f) => f,
         Err(e) => return vec![e.to_string()],
     };
-    let disc = Disc::open(BufReader::new(file));
+    let disc = Disc::options().with_toc_recovery(toc_recovery).open(BufReader::new(file));
     match (expected["outcome"].as_str(), disc) {
         (Some("reject"), Err(e)) => {
             if e.code() != expected["error"].as_str() {

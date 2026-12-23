@@ -892,10 +892,12 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
     // Item 3 (9.1 item 4).
     check_targets(&toc, edits)?;
 
-    // Item 4: every master TOC copy, read as one 10-sector read each.
+    // Item 4: every master TOC copy, read as one 10-sector read each. Always from LSN 510
+    // (specification 1, 1.5.3 item 7): a master TOC the reader recovered from a copy has a
+    // first copy that differs from it or cannot be read, so the image is refused here.
     let mut copies = Vec::new();
     let Some(master) = read_run(img, u64::from(MASTER_TOC_LSN), 10)? else {
-        // The reader's read of the same sectors succeeded a moment ago.
+        // Read a moment ago by the reader, unless it recovered the master TOC from a copy.
         return Err(TextRewriteRefusal::TocCopiesDiffer {
             copies: vec![TocCopyIssue { copy: TocCopy::Master(1), unreadable: true }],
         }

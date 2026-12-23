@@ -435,7 +435,9 @@ impl TextRewritePlan {
     }
 
     pub(super) fn verify_problems<R: Read + Seek>(&self, image: R) -> Result<Vec<VerifyProblem>, Error> {
-        let mut disc = match Disc::options().with_format(self.format).open(image) {
+        // As a reader without TOC recovery: specification 9 reads the master TOC at LSN 510
+        // (specification 1, 1.5.3 item 7), so a target whose LSN 510 cannot be used does not open.
+        let mut disc = match Disc::options().with_format(self.format).with_toc_recovery(false).open(image) {
             Ok(d) => d,
             Err(Error::Io(e)) => return Err(Error::Io(e)),
             Err(e) => return Ok(vec![VerifyProblem::DoesNotOpen { reason: e.to_string() }]),

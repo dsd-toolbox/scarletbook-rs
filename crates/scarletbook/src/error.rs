@@ -39,7 +39,9 @@ impl fmt::Display for Slot {
 /// An error that stops an operation.
 ///
 /// The first four variants are the image rejections of specification 7, 7.7.1. The
-/// track variants are the per-track outcomes of 7.7.4.
+/// track variants are the per-track outcomes of 7.7.4. With TOC recovery
+/// ([`crate::ImageOptions::with_toc_recovery`]), the first three are those of LSN 510 when
+/// no master TOC copy can be used either (specification 1, 1.5.3 item 5).
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -339,6 +341,10 @@ pub enum WarningCode {
     MasterTocCopiesDiffer,
     /// A sample frequency code other than 4 (optional).
     SampleFrequencyUnknown,
+    /// The master TOC was read from its copy at LSN 520 or 530, the one in
+    /// [`Warning::lsn`], because LSN 510 to 519 cannot be used (a recovering reader,
+    /// specification 1, 1.5.3; [`crate::ImageOptions::with_toc_recovery`]). Reported once.
+    MasterTocCopyUsed,
 }
 
 impl WarningCode {
@@ -363,6 +369,7 @@ impl WarningCode {
             WarningCode::AudioSectorMalformed => "audio-sector-malformed",
             WarningCode::MasterTocCopiesDiffer => "master-toc-copies-differ",
             WarningCode::SampleFrequencyUnknown => "sample-frequency-unknown",
+            WarningCode::MasterTocCopyUsed => "master-toc-copy-used",
         }
     }
 
@@ -396,7 +403,8 @@ pub struct Warning {
     pub slot: Option<Slot>,
     /// The track number (1-based) the warning concerns, if any.
     pub track: Option<u8>,
-    /// The LSN the warning concerns, if any (`audio-sector-malformed`).
+    /// The LSN the warning concerns, if any: the malformed sector of
+    /// `audio-sector-malformed`, the copy used of `master-toc-copy-used` (520 or 530).
     pub lsn: Option<u32>,
 }
 
@@ -426,6 +434,8 @@ impl fmt::Display for Warning {
                 write!(f, ", LSN {lsn}")?;
             }
             f.write_str(")")?;
+        } else if let Some(lsn) = self.lsn {
+            write!(f, " (LSN {lsn})")?;
         }
         Ok(())
     }

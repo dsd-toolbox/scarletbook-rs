@@ -156,10 +156,22 @@ pub struct DiscOptions {
 }
 
 impl DiscOptions {
-    /// The default: the sector format is detected, nothing is logged, and the reads have a
-    /// cancellation token of their own.
+    /// The default: the sector format is detected, nothing is logged, the reads have a
+    /// cancellation token of their own, and the TOC is recovered from its copies
+    /// ([`DiscOptions::with_toc_recovery`]).
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Whether to recover the TOC from its copies when its first copy can't be used
+    /// (specification 1, 1.5.3), `true` by default ([`ImageOptions::with_toc_recovery`]):
+    /// a master TOC that can't be used at LSN 510 is read from its copy at LSN 520 or 530,
+    /// with the warning [`WarningCode::MasterTocCopyUsed`](crate::WarningCode::MasterTocCopyUsed).
+    /// A disc whose first copy can be used reads exactly as without recovery. `false` reads
+    /// the master TOC from LSN 510 only, as a strict reader (specification 1, 1.5.1 item 2).
+    pub fn with_toc_recovery(mut self, recover: bool) -> Self {
+        self.image = self.image.with_toc_recovery(recover);
+        self
     }
 
     /// The sector format, chosen by the caller instead of detected
@@ -213,7 +225,8 @@ impl<R: Read + Seek> Disc<R> {
         Disc::options().open(reader)
     }
 
-    /// Parses the TOC of an image, reporting to the image's log ([`Image::set_log`]).
+    /// Parses the TOC of an image, reporting to the image's log ([`Image::set_log`]), with
+    /// the TOC recovery the image was opened with ([`ImageOptions::with_toc_recovery`]).
     ///
     /// # Errors
     ///
@@ -235,7 +248,8 @@ impl<R: Read + Seek> Disc<R> {
     /// other. [`Disc::set_log`] on one does not change the other's.
     ///
     /// `reader` is checked: it must have the image's length, and the master TOC sector
-    /// (LSN 510) and the area TOC copies the parse used must hold the same bytes (by a
+    /// the parse used (LSN 510, or [`Toc::master_toc_lsn`]) and the area TOC copies it used
+    /// must hold the same bytes (by a
     /// 64-bit digest). This catches another file given by mistake; it cannot prove that the
     /// audio sectors are the same, which stays the caller's responsibility.
     ///

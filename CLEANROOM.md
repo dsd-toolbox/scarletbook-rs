@@ -230,6 +230,7 @@ codecov.io and api.scorecard.dev; each URL was checked to return an SVG.
 | sacd-spec `spec/06-ps3-protocol.md` | not read (the network protocol is out of scope) |
 | sacd-spec `corpus/README.md`, `corpus/manifest.json`, `corpus/images/` | conformance tests |
 | sacd-spec `spec/09-text-rewrite.md` and `corpus/rewrite-manifest.json` (at `57ee114`) | planning a text rewrite (#526) and its conformance test |
+| sacd-spec `corpus/recovery-manifest.json` (at `fb1d4e6`) | the conformance test of TOC recovery (#546) |
 | sacd-spec `README.md`, `PROVENANCE.md`, `LICENSE` | process and licensing |
 | sacd-spec `benchmarks/README.md` (at `07adda2`) | read when the specification was updated; informative, not used by the code |
 | Rust standard library documentation (from memory of its API) | the implementation |
@@ -588,6 +589,25 @@ entries and benchmark wording, which this work did not need, and 8.2.7's chain-b
 (`8519fad`), already recorded for #359. The plan step of #526 uses specification 9 with
 sections 1, 2 and 3 that it cites, and checks itself against every case of the new manifest.
 Two questions it leaves open were filed as sacd-spec#59.
+
+**Update to `fb1d4e6`** ("Merge pull request #62", for issue #546). It adds optional recovery
+from an unusable TOC copy: specification 1, 1.5.3 (a recovering reader uses the master TOC
+copy at LSN 520, else 530, when LSN 510 to 519 cannot be used: one read of 10 sectors,
+`SACDMTOC`, a version major number of 0 or 1; detection at LSN 520 and 530 when no format
+matches at 510; the warning `master-toc-copy-used` with the copy's LSN, instead of
+`master-toc-copies-differ`; no usable copy gives the error of LSN 510), with matching
+sentences in 1.5.1 item 2, specification 3, 3.2 item 6 and the new 3.2.1 (TOC-2 used for a
+TOC-1 without a valid signature, warning `area-toc2-used`), and specification 7, 7.2, 7.3
+and 7.7.3. The corpus gains `recovery-manifest.json` (7 cases) and 6 images
+(`recovery-master-2064.iso`, `recovery-master-copy-2.iso`, `recovery-master-copy-3.iso`,
+`recovery-master-first-usable.iso`, `recovery-master-none.iso`,
+`recovery-master-version.iso`), and `corpus/README.md` a section on the recovery manifest.
+All of them were copied unchanged into this repository's `corpus/`, the README included;
+`corpus/LICENSE`, `corpus/manifest.json`, `corpus/rewrite-manifest.json` and the other
+images are unchanged, as are the charset tables. The range `cb74526..fb1d4e6` also brings a
+CodeQL workflow, the sacd-spec README's corpus size and a `PROVENANCE.md` entry, which this
+work did not need. The first step of #546 implements 1.5.3 items 1 to 5 and 7 for the master
+TOC; 3.2.1 is the second step.
 
 **Update to `57ee114`** ("Merge pull request #65", answers to sacd-spec#59 and #60, for
 issue #526). Specification 9 now orders the encoding refusal (9.4 item 9) before the size

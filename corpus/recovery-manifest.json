@@ -1,0 +1,2370 @@
+{
+ "format": "sacd-spec recovery manifest",
+ "format_version": 1,
+ "spec_version": "1.0-draft",
+ "description": "Expected results of a recovering reader (specification 1, 1.5.3; specification 3, 3.2.1)",
+ "license": "CC0-1.0",
+ "cases": [
+  {
+   "id": "recovery-master-copy-2",
+   "category": "valid",
+   "origin": "new",
+   "made_from": "full-text",
+   "purpose": "The 10 sectors of the master TOC at LSN 510 are zero; the copy at LSN 520 is used. TOC, texts and audio are those of full-text.",
+   "input": "corpus/images/recovery-master-copy-2.iso",
+   "input_sha256": "3bebbf33f5ef6a06d0fb092bb7d2ab0c48f7c03c4a4313d225acae0915c5211c",
+   "input_bytes": 1169408,
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "warnings": [
+     {
+      "code": "master-toc-copy-used",
+      "lsn": 520
+     }
+    ],
+    "toc": {
+     "sector_size": 2048,
+     "sectors": 571,
+     "version": [
+      1,
+      20
+     ],
+     "album_set_size": 1,
+     "album_sequence_number": 1,
+     "album_catalog_number": "ALB-CAT-0042",
+     "album_genres": [
+      {
+       "category": 1,
+       "genre": 5
+      },
+      {
+       "category": 2,
+       "genre": 14
+      },
+      {
+       "category": 1,
+       "genre": 29
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "disc_catalog_number": "DISC-CAT-0042",
+     "disc_genres": [
+      {
+       "category": 1,
+       "genre": 18
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "hybrid": true,
+     "date": {
+      "year": 1999,
+      "month": 12,
+      "day": 31
+     },
+     "locales": [
+      {
+       "language": "en",
+       "charset": 2
+      },
+      {
+       "language": "ja",
+       "charset": 3
+      }
+     ],
+     "text": {
+      "album_artist": "Album artist",
+      "album_artist_phonetic": "ALBUM ARTIST PHONETIC",
+      "album_copyright": "Album copyright \u00a9 2026",
+      "album_copyright_phonetic": "ALBUM COPYRIGHT PHONETIC",
+      "album_publisher": "Album publisher",
+      "album_publisher_phonetic": "ALBUM PUBLISHER PHONETIC",
+      "album_title": "Album title",
+      "album_title_phonetic": "ALBUM TITLE PHONETIC",
+      "disc_artist": "Disc artist",
+      "disc_artist_phonetic": "DISC ARTIST PHONETIC",
+      "disc_copyright": "Disc copyright",
+      "disc_copyright_phonetic": "DISC COPYRIGHT PHONETIC",
+      "disc_publisher": "Disc publisher",
+      "disc_publisher_phonetic": "DISC PUBLISHER PHONETIC",
+      "disc_title": "Disc title",
+      "disc_title_phonetic": "DISC TITLE PHONETIC"
+     },
+     "manufacturer_sector": true,
+     "areas": [
+      {
+       "slot": "2ch",
+       "signature": "TWOCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 540,
+       "toc_sectors": 6,
+       "max_byte_rate": 705600,
+       "sample_frequency_code": 4,
+       "frame_format": 2,
+       "channel_count": 2,
+       "area_config": 0,
+       "max_available_channels": 2,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 4,
+       "track_offset": 0,
+       "audio_start_lsn": 546,
+       "audio_end_lsn": 564,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {
+        "description": "Area description",
+        "copyright": "Area copyright",
+        "description_phonetic": "AREA DESC PH",
+        "copyright_phonetic": "AREA COPY PH"
+       },
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 546,
+         "length_sectors": 4,
+         "start_frame": 0,
+         "duration_frames": 1,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "USABC9900001",
+         "genre": {
+          "category": 1,
+          "genre": 5
+         },
+         "text": {
+          "arranger": "Arranger 1",
+          "composer": "Composer 1",
+          "extra_message": "Extra message 1",
+          "message": "Message 1",
+          "performer": "Performer 1",
+          "songwriter": "Songwriter 1",
+          "title": "Title 1"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 550,
+         "length_sectors": 5,
+         "start_frame": 1,
+         "duration_frames": 1,
+         "start_flags": 1,
+         "duration_flags": 64,
+         "isrc": null,
+         "genre": {
+          "category": 2,
+          "genre": 14
+         },
+         "text": {
+          "arranger": "Arranger 2",
+          "arranger_phonetic": "Arranger phonetic 2",
+          "composer": "Composer 2",
+          "composer_phonetic": "Composer phonetic 2",
+          "extra_message": "Extra message 2",
+          "extra_message_phonetic": "Extra message phonetic 2",
+          "message": "Message 2",
+          "message_phonetic": "Message phonetic 2",
+          "performer": "Performer 2",
+          "performer_phonetic": "Performer phonetic 2",
+          "songwriter": "Songwriter 2",
+          "songwriter_phonetic": "Songwriter phonetic 2",
+          "title": "Title 2",
+          "title_phonetic": "Title phonetic 2"
+         }
+        },
+        {
+         "number": 3,
+         "start_lsn": 555,
+         "length_sectors": 10,
+         "start_frame": 2,
+         "duration_frames": 2,
+         "start_flags": 128,
+         "duration_flags": 192,
+         "isrc": "JPXYZ0100003",
+         "genre": {
+          "category": 0,
+          "genre": 0
+         },
+         "text": {
+          "performer": "Performer 3",
+          "songwriter": "Songwriter 3",
+          "title": "Track 3 title, second item"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "audio": [
+     {
+      "area": "2ch",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 4,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "cc3d13128b03b5452468db13c3ea92fda771980b8db90caa466da1b81ec1a46c",
+        "38640e6248572e2e9feebb4c4c76a9608e6e8626ef714b2f7bab11d449df53e9"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "4a912e549691b78a1735ed08895f855e769a9d2b361090aaeac4b1ed3e783156"
+       },
+       {
+        "frame": 1,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "5cc14a6750eff8d692c44db1c0b1eb01cb7c3335caafc64492d7d6d31d2f7a7a"
+       },
+       {
+        "frame": 2,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "57276f1e8bf4c97e258219fea8bebfd5e79b694ffd44a628eb537a40bf3b2ad8"
+       },
+       {
+        "frame": 3,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "60339b509ceda96436cb987081da14b688988ec2df368691a83ab643f8285353"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "recovery-master-copy-3",
+   "category": "valid",
+   "origin": "new",
+   "made_from": "full-text",
+   "purpose": "The master TOC copies at LSN 510 and 520 are zero; the copy at LSN 530 is used.",
+   "input": "corpus/images/recovery-master-copy-3.iso",
+   "input_sha256": "784b3dff4f08a9ed3a7cea73daff7f1ff3427d3ba99f8ba550ebce83dc583b4d",
+   "input_bytes": 1169408,
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "warnings": [
+     {
+      "code": "master-toc-copy-used",
+      "lsn": 530
+     }
+    ],
+    "toc": {
+     "sector_size": 2048,
+     "sectors": 571,
+     "version": [
+      1,
+      20
+     ],
+     "album_set_size": 1,
+     "album_sequence_number": 1,
+     "album_catalog_number": "ALB-CAT-0042",
+     "album_genres": [
+      {
+       "category": 1,
+       "genre": 5
+      },
+      {
+       "category": 2,
+       "genre": 14
+      },
+      {
+       "category": 1,
+       "genre": 29
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "disc_catalog_number": "DISC-CAT-0042",
+     "disc_genres": [
+      {
+       "category": 1,
+       "genre": 18
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "hybrid": true,
+     "date": {
+      "year": 1999,
+      "month": 12,
+      "day": 31
+     },
+     "locales": [
+      {
+       "language": "en",
+       "charset": 2
+      },
+      {
+       "language": "ja",
+       "charset": 3
+      }
+     ],
+     "text": {
+      "album_artist": "Album artist",
+      "album_artist_phonetic": "ALBUM ARTIST PHONETIC",
+      "album_copyright": "Album copyright \u00a9 2026",
+      "album_copyright_phonetic": "ALBUM COPYRIGHT PHONETIC",
+      "album_publisher": "Album publisher",
+      "album_publisher_phonetic": "ALBUM PUBLISHER PHONETIC",
+      "album_title": "Album title",
+      "album_title_phonetic": "ALBUM TITLE PHONETIC",
+      "disc_artist": "Disc artist",
+      "disc_artist_phonetic": "DISC ARTIST PHONETIC",
+      "disc_copyright": "Disc copyright",
+      "disc_copyright_phonetic": "DISC COPYRIGHT PHONETIC",
+      "disc_publisher": "Disc publisher",
+      "disc_publisher_phonetic": "DISC PUBLISHER PHONETIC",
+      "disc_title": "Disc title",
+      "disc_title_phonetic": "DISC TITLE PHONETIC"
+     },
+     "manufacturer_sector": true,
+     "areas": [
+      {
+       "slot": "2ch",
+       "signature": "TWOCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 540,
+       "toc_sectors": 6,
+       "max_byte_rate": 705600,
+       "sample_frequency_code": 4,
+       "frame_format": 2,
+       "channel_count": 2,
+       "area_config": 0,
+       "max_available_channels": 2,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 4,
+       "track_offset": 0,
+       "audio_start_lsn": 546,
+       "audio_end_lsn": 564,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {
+        "description": "Area description",
+        "copyright": "Area copyright",
+        "description_phonetic": "AREA DESC PH",
+        "copyright_phonetic": "AREA COPY PH"
+       },
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 546,
+         "length_sectors": 4,
+         "start_frame": 0,
+         "duration_frames": 1,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "USABC9900001",
+         "genre": {
+          "category": 1,
+          "genre": 5
+         },
+         "text": {
+          "arranger": "Arranger 1",
+          "composer": "Composer 1",
+          "extra_message": "Extra message 1",
+          "message": "Message 1",
+          "performer": "Performer 1",
+          "songwriter": "Songwriter 1",
+          "title": "Title 1"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 550,
+         "length_sectors": 5,
+         "start_frame": 1,
+         "duration_frames": 1,
+         "start_flags": 1,
+         "duration_flags": 64,
+         "isrc": null,
+         "genre": {
+          "category": 2,
+          "genre": 14
+         },
+         "text": {
+          "arranger": "Arranger 2",
+          "arranger_phonetic": "Arranger phonetic 2",
+          "composer": "Composer 2",
+          "composer_phonetic": "Composer phonetic 2",
+          "extra_message": "Extra message 2",
+          "extra_message_phonetic": "Extra message phonetic 2",
+          "message": "Message 2",
+          "message_phonetic": "Message phonetic 2",
+          "performer": "Performer 2",
+          "performer_phonetic": "Performer phonetic 2",
+          "songwriter": "Songwriter 2",
+          "songwriter_phonetic": "Songwriter phonetic 2",
+          "title": "Title 2",
+          "title_phonetic": "Title phonetic 2"
+         }
+        },
+        {
+         "number": 3,
+         "start_lsn": 555,
+         "length_sectors": 10,
+         "start_frame": 2,
+         "duration_frames": 2,
+         "start_flags": 128,
+         "duration_flags": 192,
+         "isrc": "JPXYZ0100003",
+         "genre": {
+          "category": 0,
+          "genre": 0
+         },
+         "text": {
+          "performer": "Performer 3",
+          "songwriter": "Songwriter 3",
+          "title": "Track 3 title, second item"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "audio": [
+     {
+      "area": "2ch",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 4,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "cc3d13128b03b5452468db13c3ea92fda771980b8db90caa466da1b81ec1a46c",
+        "38640e6248572e2e9feebb4c4c76a9608e6e8626ef714b2f7bab11d449df53e9"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "4a912e549691b78a1735ed08895f855e769a9d2b361090aaeac4b1ed3e783156"
+       },
+       {
+        "frame": 1,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "5cc14a6750eff8d692c44db1c0b1eb01cb7c3335caafc64492d7d6d31d2f7a7a"
+       },
+       {
+        "frame": 2,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "57276f1e8bf4c97e258219fea8bebfd5e79b694ffd44a628eb537a40bf3b2ad8"
+       },
+       {
+        "frame": 3,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "60339b509ceda96436cb987081da14b688988ec2df368691a83ab643f8285353"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "recovery-master-version",
+   "category": "valid",
+   "origin": "new",
+   "made_from": "full-text",
+   "purpose": "The version major number at LSN 510 is 99; the copy at LSN 520 is used instead of rejecting the image.",
+   "input": "corpus/images/recovery-master-version.iso",
+   "input_sha256": "d4fa32d5383818c5200e48f3e95c236fbf190210d1317144096d1d493dfaa977",
+   "input_bytes": 1169408,
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "warnings": [
+     {
+      "code": "master-toc-copy-used",
+      "lsn": 520
+     }
+    ],
+    "toc": {
+     "sector_size": 2048,
+     "sectors": 571,
+     "version": [
+      1,
+      20
+     ],
+     "album_set_size": 1,
+     "album_sequence_number": 1,
+     "album_catalog_number": "ALB-CAT-0042",
+     "album_genres": [
+      {
+       "category": 1,
+       "genre": 5
+      },
+      {
+       "category": 2,
+       "genre": 14
+      },
+      {
+       "category": 1,
+       "genre": 29
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "disc_catalog_number": "DISC-CAT-0042",
+     "disc_genres": [
+      {
+       "category": 1,
+       "genre": 18
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "hybrid": true,
+     "date": {
+      "year": 1999,
+      "month": 12,
+      "day": 31
+     },
+     "locales": [
+      {
+       "language": "en",
+       "charset": 2
+      },
+      {
+       "language": "ja",
+       "charset": 3
+      }
+     ],
+     "text": {
+      "album_artist": "Album artist",
+      "album_artist_phonetic": "ALBUM ARTIST PHONETIC",
+      "album_copyright": "Album copyright \u00a9 2026",
+      "album_copyright_phonetic": "ALBUM COPYRIGHT PHONETIC",
+      "album_publisher": "Album publisher",
+      "album_publisher_phonetic": "ALBUM PUBLISHER PHONETIC",
+      "album_title": "Album title",
+      "album_title_phonetic": "ALBUM TITLE PHONETIC",
+      "disc_artist": "Disc artist",
+      "disc_artist_phonetic": "DISC ARTIST PHONETIC",
+      "disc_copyright": "Disc copyright",
+      "disc_copyright_phonetic": "DISC COPYRIGHT PHONETIC",
+      "disc_publisher": "Disc publisher",
+      "disc_publisher_phonetic": "DISC PUBLISHER PHONETIC",
+      "disc_title": "Disc title",
+      "disc_title_phonetic": "DISC TITLE PHONETIC"
+     },
+     "manufacturer_sector": true,
+     "areas": [
+      {
+       "slot": "2ch",
+       "signature": "TWOCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 540,
+       "toc_sectors": 6,
+       "max_byte_rate": 705600,
+       "sample_frequency_code": 4,
+       "frame_format": 2,
+       "channel_count": 2,
+       "area_config": 0,
+       "max_available_channels": 2,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 4,
+       "track_offset": 0,
+       "audio_start_lsn": 546,
+       "audio_end_lsn": 564,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {
+        "description": "Area description",
+        "copyright": "Area copyright",
+        "description_phonetic": "AREA DESC PH",
+        "copyright_phonetic": "AREA COPY PH"
+       },
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 546,
+         "length_sectors": 4,
+         "start_frame": 0,
+         "duration_frames": 1,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "USABC9900001",
+         "genre": {
+          "category": 1,
+          "genre": 5
+         },
+         "text": {
+          "arranger": "Arranger 1",
+          "composer": "Composer 1",
+          "extra_message": "Extra message 1",
+          "message": "Message 1",
+          "performer": "Performer 1",
+          "songwriter": "Songwriter 1",
+          "title": "Title 1"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 550,
+         "length_sectors": 5,
+         "start_frame": 1,
+         "duration_frames": 1,
+         "start_flags": 1,
+         "duration_flags": 64,
+         "isrc": null,
+         "genre": {
+          "category": 2,
+          "genre": 14
+         },
+         "text": {
+          "arranger": "Arranger 2",
+          "arranger_phonetic": "Arranger phonetic 2",
+          "composer": "Composer 2",
+          "composer_phonetic": "Composer phonetic 2",
+          "extra_message": "Extra message 2",
+          "extra_message_phonetic": "Extra message phonetic 2",
+          "message": "Message 2",
+          "message_phonetic": "Message phonetic 2",
+          "performer": "Performer 2",
+          "performer_phonetic": "Performer phonetic 2",
+          "songwriter": "Songwriter 2",
+          "songwriter_phonetic": "Songwriter phonetic 2",
+          "title": "Title 2",
+          "title_phonetic": "Title phonetic 2"
+         }
+        },
+        {
+         "number": 3,
+         "start_lsn": 555,
+         "length_sectors": 10,
+         "start_frame": 2,
+         "duration_frames": 2,
+         "start_flags": 128,
+         "duration_flags": 192,
+         "isrc": "JPXYZ0100003",
+         "genre": {
+          "category": 0,
+          "genre": 0
+         },
+         "text": {
+          "performer": "Performer 3",
+          "songwriter": "Songwriter 3",
+          "title": "Track 3 title, second item"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "audio": [
+     {
+      "area": "2ch",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 4,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "cc3d13128b03b5452468db13c3ea92fda771980b8db90caa466da1b81ec1a46c",
+        "38640e6248572e2e9feebb4c4c76a9608e6e8626ef714b2f7bab11d449df53e9"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "4a912e549691b78a1735ed08895f855e769a9d2b361090aaeac4b1ed3e783156"
+       },
+       {
+        "frame": 1,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "5cc14a6750eff8d692c44db1c0b1eb01cb7c3335caafc64492d7d6d31d2f7a7a"
+       },
+       {
+        "frame": 2,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "57276f1e8bf4c97e258219fea8bebfd5e79b694ffd44a628eb537a40bf3b2ad8"
+       },
+       {
+        "frame": 3,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "60339b509ceda96436cb987081da14b688988ec2df368691a83ab643f8285353"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "recovery-master-2064",
+   "category": "valid",
+   "origin": "new",
+   "made_from": "dsd-stereo-mch-2064",
+   "purpose": "Raw 2064-byte sectors, the user data of LSN 510 to 519 zero: the format is found from the signature at LSN 520.",
+   "input": "corpus/images/recovery-master-2064.iso",
+   "input_sha256": "6c726e6e162530587d5b5d94626b212afaa3d90412b6443024bef20ddc758c4d",
+   "input_bytes": 1366368,
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "warnings": [
+     {
+      "code": "master-toc-copy-used",
+      "lsn": 520
+     }
+    ],
+    "toc": {
+     "sector_size": 2064,
+     "sectors": 662,
+     "version": [
+      1,
+      20
+     ],
+     "album_set_size": 1,
+     "album_sequence_number": 1,
+     "album_catalog_number": "PYSACD-TEST",
+     "album_genres": [
+      {
+       "category": 1,
+       "genre": 25
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "disc_catalog_number": "PYSACD-0001",
+     "disc_genres": [
+      {
+       "category": 1,
+       "genre": 25
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "hybrid": false,
+     "date": {
+      "year": 2026,
+      "month": 10,
+      "day": 28
+     },
+     "locales": [
+      {
+       "language": "en",
+       "charset": 2
+      }
+     ],
+     "text": {
+      "album_artist": "sacd-spec corpus",
+      "album_title": "Plain DSD stereo and 5.1",
+      "disc_artist": "sacd-spec corpus",
+      "disc_title": "Plain DSD stereo and 5.1"
+     },
+     "manufacturer_sector": true,
+     "areas": [
+      {
+       "slot": "2ch",
+       "signature": "TWOCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 540,
+       "toc_sectors": 6,
+       "max_byte_rate": 705600,
+       "sample_frequency_code": 4,
+       "frame_format": 2,
+       "channel_count": 2,
+       "area_config": 0,
+       "max_available_channels": 2,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 9,
+       "track_offset": 0,
+       "audio_start_lsn": 546,
+       "audio_end_lsn": 587,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {},
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 546,
+         "length_sectors": 13,
+         "start_frame": 0,
+         "duration_frames": 3,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600001",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Alpha"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 559,
+         "length_sectors": 14,
+         "start_frame": 4,
+         "duration_frames": 2,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600002",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Beta"
+         }
+        },
+        {
+         "number": 3,
+         "start_lsn": 573,
+         "length_sectors": 15,
+         "start_frame": 8,
+         "duration_frames": 1,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600003",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Gamma"
+         }
+        }
+       ]
+      },
+      {
+       "slot": "multichannel",
+       "signature": "MULCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 594,
+       "toc_sectors": 6,
+       "max_byte_rate": 2116800,
+       "sample_frequency_code": 4,
+       "frame_format": 2,
+       "channel_count": 6,
+       "area_config": 4,
+       "max_available_channels": 6,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 4,
+       "track_offset": 0,
+       "audio_start_lsn": 600,
+       "audio_end_lsn": 655,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {},
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 600,
+         "length_sectors": 27,
+         "start_frame": 0,
+         "duration_frames": 2,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600001",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Surround one"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 627,
+         "length_sectors": 29,
+         "start_frame": 3,
+         "duration_frames": 1,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600002",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Surround two"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "audio": [
+     {
+      "area": "2ch",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 3,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "38d24f0ee7041377ec69285860ad4dc6dea7baf8fa799ac77dfc43167506f17f",
+         "ae38ba10a77d79b8822714b8c9360cdf2692aa6749976d09768517bfe8767fa3"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 4,
+        "end_frame": 6,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1c911d0f5b7558ef99c2bea9aab06824e8e2107775e1517b50834f3ca63825bb",
+         "8fc6964684dec42abf6507555690b67b102b61f0f7a1b5e5b6da7e7c1e764588"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 8,
+        "end_frame": 9,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ab04da2134f5f54f8f4348482b89ad4a1d167b64485f94c0f42e103c7447b70b",
+         "311ac686b009e1ff5a677ae46d2cc0a0509b1e9c09a2ceccd29a1f2c2d115bb8"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 9,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "b2217ab235e230ee6c377ac54e910d6e99a116f139b31f8655836afad1815fd1",
+        "12f869085bb811048129185de7ee165c9e40103d9c4ee523a080c1798df448a7"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "be0076e5f73e0e7171f00733a976f2932801583dd692acad1d86f0df44d8fd9b",
+         "277775e5fdd352c9b3bd278b3a82b6dd848c5044cac12ec4b2cb113d357062f2"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 4,
+        "end_frame": 8,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "4aab4cb49e26e9cfd0484e5144c3c05c36ec808b9283368f6a4e093cc07d2592",
+         "30ef57a61e76d661c643171e2efc17b5d269695deb69374758f98df03525ce2b"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 8,
+        "end_frame": 9,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ab04da2134f5f54f8f4348482b89ad4a1d167b64485f94c0f42e103c7447b70b",
+         "311ac686b009e1ff5a677ae46d2cc0a0509b1e9c09a2ceccd29a1f2c2d115bb8"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "c04ddf36404d49979f0e4470d7ef1ab301e00e5e93d1dc5591a7b6396a3d7456"
+       },
+       {
+        "frame": 1,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "57a15ee2132a29e41cad4d4ad91eb060c137e597edbd9ed1ff2d4b3f548edd4d"
+       },
+       {
+        "frame": 2,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "da6e697eb564cfd9d91543e4615274d64cd211b36f1d9f5bfb03527c8e618f19"
+       },
+       {
+        "frame": 3,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "754df117ac8191c94db3cdb76eefce77744745bd10adf49377769f146b493f45"
+       },
+       {
+        "frame": 4,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "1b274fbb03efafe95523d4faa283a2ab56d65afecffc01ace5bc5809ac218c71"
+       },
+       {
+        "frame": 5,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "1250bc5ce11f3a5402001fe8ab05a476bc9036aee71fe06fb963ae63c22facff"
+       },
+       {
+        "frame": 6,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "d8b3df596d0194ea353b985bc4d98656eed5d91d9e6f2c7071fb3de0b9d8b60f"
+       },
+       {
+        "frame": 7,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "080468cf9571f04483c401da97ffeb96f5e7f92ce1f2233ab2b970473fee28e6"
+       },
+       {
+        "frame": 8,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "94db80c515e1ebdae8fa5d3b2dd86ebf576cdae7bfc574e6c6afe1a0840493f2"
+       }
+      ]
+     },
+     {
+      "area": "multichannel",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "24c44982fdb38fd4f314a90144f4783a502297899ebc234036ad1e34f2124c1e",
+         "261ad641a3cd03926f56a9819fe730d57582b672e8566841b9a3beb9a483c583",
+         "7927e9cba9c203e8c43b8270b489dba91755adc28c3a254b89c8bf406d2ce4ad",
+         "7bc338521e8842879132632b70f7a69cff7a7ed58dc1c2389ab10b088b0cacb9",
+         "ac64c959f937ad9f3dbd3883e59c88d9ed78661511f302612dcc3cce6f94b58c",
+         "664a6428d4d943eb9a026733ae720325886c3a30cc7060fbb0b6c959938f093f"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 3,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "335ebde6a6d35bf9e28210e2c12d14a83d069ad2c51d84154103f1c1738c19db",
+         "281e10694ce79104865a79f32b0b47c4dcddd1c3cb95c079bde454fe33148dbc",
+         "11441e3f9b5619f249337407f9834881653d058828ddd480c7ed295c1c72ea3d",
+         "3080837e4762343e3cdc8a6ac6610dcb8afddaf68737fdc95a17c1e68c6aad3a",
+         "1867a2e60a0e57e189cc7ffe3d26cf5c642ecae3761661099afc67bda27b09bb",
+         "49dec077d004482be0be59f86c998884a0f8c759dfe9d9b74586f07b177b59d9"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 4,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "bcf7f52b8a56da04c6f8fa348dcf9a1763017b277cfc98948e2b7653f71e62c1",
+        "79dde183c71f558171cc78f18481f99ff444611fdda0ce3c6df498f5a271a4f6",
+        "f0c3fb9937213b3b16f4a670c09ddedff7e853a20cb65417d9e9ea0690055e24",
+        "156e593599b2a48c8f77ba517b29a36e7fd7330c3e51eb08f179c2a2410a75e0",
+        "30a8bd61d835346895be0afd6fe7492f501fae5a554b0a3a1bc9d28ac4c0a31f",
+        "73c3e55fb38db97a9e26d5340e2716f43087381bd09025fa0b09fc2b8c236b93"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 3,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "fd0b5169ee341084367fde9f2f10fddd00614bbf96e698a955f8b3c426650415",
+         "01d5ef9eccb97c31b81772063ef3dcdb323a7d46abac819a7937eae16a234cf1",
+         "4da17ec4bd6201acff6cfe48b31ff517a3306af7bc598064c88b636369906e42",
+         "6d32f9ec19f70f6c560944bc6e92d24f729793bc045fc53390c3bc4c3db5a288",
+         "2bc26af1422866c5eafeb1a94dbec8619b5e2faf7c68c7c4779ef6389b1d0532",
+         "0894ed40d11f4de51c230154da94c677fe0bada12b3f945ff017792d00ce60e7"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 3,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "335ebde6a6d35bf9e28210e2c12d14a83d069ad2c51d84154103f1c1738c19db",
+         "281e10694ce79104865a79f32b0b47c4dcddd1c3cb95c079bde454fe33148dbc",
+         "11441e3f9b5619f249337407f9834881653d058828ddd480c7ed295c1c72ea3d",
+         "3080837e4762343e3cdc8a6ac6610dcb8afddaf68737fdc95a17c1e68c6aad3a",
+         "1867a2e60a0e57e189cc7ffe3d26cf5c642ecae3761661099afc67bda27b09bb",
+         "49dec077d004482be0be59f86c998884a0f8c759dfe9d9b74586f07b177b59d9"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "e1df67f5c724e0fd48c7ce7010ca2ec020bf4720af2eb448b5951b21cfdb9881"
+       },
+       {
+        "frame": 1,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "a2f5517f8b4d88039f06bddb48337af8a942aae35b809ea8236c01e309df1e48"
+       },
+       {
+        "frame": 2,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "d95e3b1260d73151b3d2aa59b84384ea47d2a4414dfac903e440c77cfdf5a10b"
+       },
+       {
+        "frame": 3,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "4874e4ad99e9f3d62aaba78c4206403bac4121d0bc1e61c3ed544e7258126126"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "recovery-master-first-usable",
+   "category": "valid",
+   "origin": "new",
+   "made_from": "full-text",
+   "purpose": "The copies at LSN 520 and 530 are zero and LSN 510 is intact: the first copy is used and nothing is recovered. The outcome is that of full-text.",
+   "input": "corpus/images/recovery-master-first-usable.iso",
+   "input_sha256": "0c94e576b0ee8670721a85355edc9466e2ca93bfd2f29de9e1af69136d78d70d",
+   "input_bytes": 1169408,
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "warnings": [],
+    "toc": {
+     "sector_size": 2048,
+     "sectors": 571,
+     "version": [
+      1,
+      20
+     ],
+     "album_set_size": 1,
+     "album_sequence_number": 1,
+     "album_catalog_number": "ALB-CAT-0042",
+     "album_genres": [
+      {
+       "category": 1,
+       "genre": 5
+      },
+      {
+       "category": 2,
+       "genre": 14
+      },
+      {
+       "category": 1,
+       "genre": 29
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "disc_catalog_number": "DISC-CAT-0042",
+     "disc_genres": [
+      {
+       "category": 1,
+       "genre": 18
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "hybrid": true,
+     "date": {
+      "year": 1999,
+      "month": 12,
+      "day": 31
+     },
+     "locales": [
+      {
+       "language": "en",
+       "charset": 2
+      },
+      {
+       "language": "ja",
+       "charset": 3
+      }
+     ],
+     "text": {
+      "album_artist": "Album artist",
+      "album_artist_phonetic": "ALBUM ARTIST PHONETIC",
+      "album_copyright": "Album copyright \u00a9 2026",
+      "album_copyright_phonetic": "ALBUM COPYRIGHT PHONETIC",
+      "album_publisher": "Album publisher",
+      "album_publisher_phonetic": "ALBUM PUBLISHER PHONETIC",
+      "album_title": "Album title",
+      "album_title_phonetic": "ALBUM TITLE PHONETIC",
+      "disc_artist": "Disc artist",
+      "disc_artist_phonetic": "DISC ARTIST PHONETIC",
+      "disc_copyright": "Disc copyright",
+      "disc_copyright_phonetic": "DISC COPYRIGHT PHONETIC",
+      "disc_publisher": "Disc publisher",
+      "disc_publisher_phonetic": "DISC PUBLISHER PHONETIC",
+      "disc_title": "Disc title",
+      "disc_title_phonetic": "DISC TITLE PHONETIC"
+     },
+     "manufacturer_sector": true,
+     "areas": [
+      {
+       "slot": "2ch",
+       "signature": "TWOCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 540,
+       "toc_sectors": 6,
+       "max_byte_rate": 705600,
+       "sample_frequency_code": 4,
+       "frame_format": 2,
+       "channel_count": 2,
+       "area_config": 0,
+       "max_available_channels": 2,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 4,
+       "track_offset": 0,
+       "audio_start_lsn": 546,
+       "audio_end_lsn": 564,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {
+        "description": "Area description",
+        "copyright": "Area copyright",
+        "description_phonetic": "AREA DESC PH",
+        "copyright_phonetic": "AREA COPY PH"
+       },
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 546,
+         "length_sectors": 4,
+         "start_frame": 0,
+         "duration_frames": 1,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "USABC9900001",
+         "genre": {
+          "category": 1,
+          "genre": 5
+         },
+         "text": {
+          "arranger": "Arranger 1",
+          "composer": "Composer 1",
+          "extra_message": "Extra message 1",
+          "message": "Message 1",
+          "performer": "Performer 1",
+          "songwriter": "Songwriter 1",
+          "title": "Title 1"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 550,
+         "length_sectors": 5,
+         "start_frame": 1,
+         "duration_frames": 1,
+         "start_flags": 1,
+         "duration_flags": 64,
+         "isrc": null,
+         "genre": {
+          "category": 2,
+          "genre": 14
+         },
+         "text": {
+          "arranger": "Arranger 2",
+          "arranger_phonetic": "Arranger phonetic 2",
+          "composer": "Composer 2",
+          "composer_phonetic": "Composer phonetic 2",
+          "extra_message": "Extra message 2",
+          "extra_message_phonetic": "Extra message phonetic 2",
+          "message": "Message 2",
+          "message_phonetic": "Message phonetic 2",
+          "performer": "Performer 2",
+          "performer_phonetic": "Performer phonetic 2",
+          "songwriter": "Songwriter 2",
+          "songwriter_phonetic": "Songwriter phonetic 2",
+          "title": "Title 2",
+          "title_phonetic": "Title phonetic 2"
+         }
+        },
+        {
+         "number": 3,
+         "start_lsn": 555,
+         "length_sectors": 10,
+         "start_frame": 2,
+         "duration_frames": 2,
+         "start_flags": 128,
+         "duration_flags": 192,
+         "isrc": "JPXYZ0100003",
+         "genre": {
+          "category": 0,
+          "genre": 0
+         },
+         "text": {
+          "performer": "Performer 3",
+          "songwriter": "Songwriter 3",
+          "title": "Track 3 title, second item"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "audio": [
+     {
+      "area": "2ch",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 4,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "cc3d13128b03b5452468db13c3ea92fda771980b8db90caa466da1b81ec1a46c",
+        "38640e6248572e2e9feebb4c4c76a9608e6e8626ef714b2f7bab11d449df53e9"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 1,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "766091c0ac9b5d81b5e17a5eb39504e6f3802909738666f5d229e1005836cd6a",
+         "dafd038d8fbb49095eb50937556cc1baffc7d17de313c79e8d65680c2d9bef06"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 1,
+        "end_frame": 2,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "ef09dd7ecb3c18b43e321dda49e93cbec7417761dacb1564890fa54330849e29",
+         "7ab1b3aa6cfd53ec3b936f3a87f4c9a788cdde925bf46fbe04a8d363967f7001"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 2,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "1bfa8af68ac211c7f55efe2d30d59bdbf3ccd6449c0d9dbee7d1fcd58faf9028",
+         "b58e03f9dbe07828c8908c291a811c16355b37fd1f1bd6acafc3b226cbbf25cf"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "4a912e549691b78a1735ed08895f855e769a9d2b361090aaeac4b1ed3e783156"
+       },
+       {
+        "frame": 1,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "5cc14a6750eff8d692c44db1c0b1eb01cb7c3335caafc64492d7d6d31d2f7a7a"
+       },
+       {
+        "frame": 2,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "57276f1e8bf4c97e258219fea8bebfd5e79b694ffd44a628eb537a40bf3b2ad8"
+       },
+       {
+        "frame": 3,
+        "stored": "plain",
+        "bytes": 9408,
+        "sha256": "60339b509ceda96436cb987081da14b688988ec2df368691a83ab643f8285353"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "recovery-master-none",
+   "category": "malformed",
+   "origin": "new",
+   "made_from": "full-text",
+   "purpose": "All three master TOC copies are zero: the image is rejected as without recovery.",
+   "input": "corpus/images/recovery-master-none.iso",
+   "input_sha256": "34c166b0312d944e82da105bd02b3bfa48fc85f8e22ad0744bed436825eacb07",
+   "input_bytes": 1169408,
+   "expected": {
+    "outcome": "reject",
+    "error": "not-scarletbook",
+    "warnings": [],
+    "toc": null,
+    "audio": []
+   }
+  },
+  {
+   "id": "master-toc1-garbage-toc2-ok",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "TOC-1 of the stereo area is readable without a valid signature and TOC-2 is intact: a recovering reader uses TOC-2 and reports both areas.",
+   "input": "corpus/images/master-toc1-garbage-toc2-ok.iso",
+   "input_sha256": "793079ae2fa278afd354d1e0aae57998276cd251be37f74a6d87bf9979f08da8",
+   "input_bytes": 1439744,
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "warnings": [
+     {
+      "code": "area-toc-copies-differ",
+      "area": "2ch"
+     },
+     {
+      "code": "area-toc2-used",
+      "area": "2ch"
+     }
+    ],
+    "toc": {
+     "sector_size": 2048,
+     "sectors": 703,
+     "version": [
+      1,
+      20
+     ],
+     "album_set_size": 1,
+     "album_sequence_number": 1,
+     "album_catalog_number": "PYSACD-TEST",
+     "album_genres": [
+      {
+       "category": 1,
+       "genre": 25
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "disc_catalog_number": "PYSACD-0001",
+     "disc_genres": [
+      {
+       "category": 1,
+       "genre": 25
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      },
+      {
+       "category": 0,
+       "genre": 0
+      }
+     ],
+     "hybrid": false,
+     "date": {
+      "year": 2026,
+      "month": 10,
+      "day": 28
+     },
+     "locales": [
+      {
+       "language": "en",
+       "charset": 2
+      }
+     ],
+     "text": {
+      "album_artist": "pysacd synthetic",
+      "album_title": "pysacd hostile base",
+      "disc_artist": "pysacd synthetic",
+      "disc_title": "pysacd hostile base"
+     },
+     "manufacturer_sector": true,
+     "areas": [
+      {
+       "slot": "2ch",
+       "signature": "TWOCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 602,
+       "toc_sectors": 6,
+       "max_byte_rate": 705600,
+       "sample_frequency_code": 4,
+       "frame_format": 0,
+       "channel_count": 2,
+       "area_config": 0,
+       "max_available_channels": 2,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 12,
+       "track_offset": 0,
+       "audio_start_lsn": 546,
+       "audio_end_lsn": 601,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {},
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 546,
+         "length_sectors": 18,
+         "start_frame": 0,
+         "duration_frames": 4,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600001",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "One"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 564,
+         "length_sectors": 18,
+         "start_frame": 4,
+         "duration_frames": 4,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600002",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Two"
+         }
+        },
+        {
+         "number": 3,
+         "start_lsn": 582,
+         "length_sectors": 20,
+         "start_frame": 8,
+         "duration_frames": 4,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600003",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Three"
+         }
+        }
+       ]
+      },
+      {
+       "slot": "multichannel",
+       "signature": "MULCHTOC",
+       "version": [
+        1,
+        20
+       ],
+       "toc_lsn": 608,
+       "toc_sectors": 6,
+       "max_byte_rate": 2116800,
+       "sample_frequency_code": 4,
+       "frame_format": 2,
+       "channel_count": 6,
+       "area_config": 4,
+       "max_available_channels": 6,
+       "area_mute_flags": 0,
+       "track_attribute": 0,
+       "playtime_frames": 6,
+       "track_offset": 0,
+       "audio_start_lsn": 614,
+       "audio_end_lsn": 696,
+       "locales": [
+        {
+         "language": "en",
+         "charset": 2
+        }
+       ],
+       "text": {},
+       "tracks": [
+        {
+         "number": 1,
+         "start_lsn": 614,
+         "length_sectors": 41,
+         "start_frame": 0,
+         "duration_frames": 3,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600001",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Track 1"
+         }
+        },
+        {
+         "number": 2,
+         "start_lsn": 655,
+         "length_sectors": 42,
+         "start_frame": 3,
+         "duration_frames": 3,
+         "start_flags": 0,
+         "duration_flags": 0,
+         "isrc": "XXPYS2600002",
+         "genre": {
+          "category": 1,
+          "genre": 25
+         },
+         "text": {
+          "title": "Track 2"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "audio": [
+     {
+      "area": "2ch",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "f7491f5052062aa2c9d74b9b798223967dd13f81e9b9ee45f6a63ad07cc8308c",
+         "371aee14d05b38a2ad0cf60ca8217554b2c3abfb7baca7c437644ba47c004bbd"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 4,
+        "end_frame": 8,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "de5102a2d859973e2cda5177ffce8077f888dbdc5d06c90ea8cf86f191cb9ed1",
+         "1b07f0a58c95992226fab6ab1d19de31c75febf6c58795969728dcb22e4e8bd7"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 8,
+        "end_frame": 12,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "2a5004c26261292dd7bfc63c333d60f1413a06e00fc458287a463325ae52281d",
+         "c0d87f8a569ab164610d378de0b9eb8e467e0ab0ad739db299975462f6338472"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 12,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "9220503e4924520963eb0d55a4f5dee3a587b5393828b5eeb3e67dafd90c4acb",
+        "4b5a847855469bf284a2155887d0dfa3dc57594bc6575ebcb7a324a575ff5b95"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 4,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "f7491f5052062aa2c9d74b9b798223967dd13f81e9b9ee45f6a63ad07cc8308c",
+         "371aee14d05b38a2ad0cf60ca8217554b2c3abfb7baca7c437644ba47c004bbd"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 4,
+        "end_frame": 8,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "de5102a2d859973e2cda5177ffce8077f888dbdc5d06c90ea8cf86f191cb9ed1",
+         "1b07f0a58c95992226fab6ab1d19de31c75febf6c58795969728dcb22e4e8bd7"
+        ]
+       },
+       {
+        "number": 3,
+        "first_frame": 8,
+        "end_frame": 12,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "2a5004c26261292dd7bfc63c333d60f1413a06e00fc458287a463325ae52281d",
+         "c0d87f8a569ab164610d378de0b9eb8e467e0ab0ad739db299975462f6338472"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "7162fafc366163988f38aea0be14cb873605aa154ed90e3b5184baf408b2660a"
+       },
+       {
+        "frame": 1,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "d87bcc59cfb3689f476d42c033bf266a9630facb7592a027066cf8c0384a3b40"
+       },
+       {
+        "frame": 2,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "f9ff12aca6d52053390a4bd08baae2656176831b9597b3be43365c3e60a407a9"
+       },
+       {
+        "frame": 3,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "556667d979117fe28d6eada76e56951ae31875ca4ccfea08b341f2ddf59601de"
+       },
+       {
+        "frame": 4,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "889c916a514f6c23b7db00c7ef14cb02d902f27c0fe841da3d1700bad4fe87e2"
+       },
+       {
+        "frame": 5,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "f8caa140319d5badfdc99f25104e15a0465eb84be7d60b41df480320c1a922ee"
+       },
+       {
+        "frame": 6,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "6a662eb769cebeb7d5eba75524575a04719a3bb7712c8462d0e289eddbc01ee5"
+       },
+       {
+        "frame": 7,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "41d84ac5ad40fbf7783fb7fbef879408ae90033d182c07938b1e7758a2de2d49"
+       },
+       {
+        "frame": 8,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "68a071031400e941c4ce996e588f897cfcdb18c73102edfa0b7670531079a761"
+       },
+       {
+        "frame": 9,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "aa36363bedda11b29cf11c57910f23ebfee93812340d029126486eb9ab4eb0ee"
+       },
+       {
+        "frame": 10,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "8053e75b512f55de822f97a679486fbd82a7d7261253ecb40fbd4163c4986144"
+       },
+       {
+        "frame": 11,
+        "stored": "dst",
+        "bytes": 9409,
+        "sha256": "d27977c43dd39d94c7a64faf65859827e9e324257cfd9b5e973a957e8852175b"
+       }
+      ]
+     },
+     {
+      "area": "multichannel",
+      "tracks": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 3,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "3b0520e0ea456e5c09da70c286ab046921f7d9f6a1a018c5c06a2bdde8586270",
+         "c251191d7e9302ca14a77c996815baa61d2454a46d4c3dfe1612306d212ab690",
+         "f2665262b2039368779a23b6bd23d7feb57ac5d921df39e62c6b0ef617f9c3ca",
+         "85575d29a6d720ae41f2039b237cf1bfa468c484d8c85d2224d618dfe2a573cd",
+         "fccb80599c7b5317156b87ece948951b9b73056419d19de708aca85b49a182c2",
+         "4675c6cca031e9665841968b0c1b0ba93f242445cd67feac57b7b59530f48e18"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 3,
+        "end_frame": 6,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "b512e2a2bc94bd4726205defcc93af7eb7942642c6699c7ae5b1a1f0387aec53",
+         "902eb207d41b0c3e37b9bb11b01b4a414a390818cc53f3bac7ddb38059a03410",
+         "f4fd8a6648e2eee26786aaa451b2e7481e4c4094cb5107eb30596c3d57bd3cea",
+         "e826185f6a958f89a188586fad2607b2c947acefe6da8b6790154ccc3332288b",
+         "379078a44a455e70cb86ea1db2e2195ebbb2ea88e98843650c34ec7d966acc6e",
+         "245db394a1a143ff724fd75f978e754d5f154ad2a6481f4b063b25789473974d"
+        ]
+       }
+      ],
+      "play_range": {
+       "first_frame": 0,
+       "end_frame": 6,
+       "outcome": "ok",
+       "missing_frames": 0,
+       "invalid_dst_frames": 0,
+       "sha256": [
+        "af6a2497e410f03ce418dc1a61efd4cba1d2ffe2c236f3585d0cf5d4b4cbcaa7",
+        "456ecba4e28f2de4473eb97b1d31b87d6330e2613494916c8c892cedb536ce01",
+        "170b5bc1bef315733daa9ca984b752e0cbd28c2dea9610538eef3f4c210fe8b8",
+        "0fbb93aa099a6efeaff71f958455566034131985a0ea0a08f66c35f95cca6d8f",
+        "48af4945c5106acc7a1f05dbdfcbd7f779e0d393dc76c76c544d87cb8387e2b7",
+        "9f8c803c4ecdb606acec668101173191526c71bd337475c47c7ecab085b7322e"
+       ]
+      },
+      "tracks_with_pauses": [
+       {
+        "number": 1,
+        "first_frame": 0,
+        "end_frame": 3,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "3b0520e0ea456e5c09da70c286ab046921f7d9f6a1a018c5c06a2bdde8586270",
+         "c251191d7e9302ca14a77c996815baa61d2454a46d4c3dfe1612306d212ab690",
+         "f2665262b2039368779a23b6bd23d7feb57ac5d921df39e62c6b0ef617f9c3ca",
+         "85575d29a6d720ae41f2039b237cf1bfa468c484d8c85d2224d618dfe2a573cd",
+         "fccb80599c7b5317156b87ece948951b9b73056419d19de708aca85b49a182c2",
+         "4675c6cca031e9665841968b0c1b0ba93f242445cd67feac57b7b59530f48e18"
+        ]
+       },
+       {
+        "number": 2,
+        "first_frame": 3,
+        "end_frame": 6,
+        "outcome": "ok",
+        "missing_frames": 0,
+        "invalid_dst_frames": 0,
+        "sha256": [
+         "b512e2a2bc94bd4726205defcc93af7eb7942642c6699c7ae5b1a1f0387aec53",
+         "902eb207d41b0c3e37b9bb11b01b4a414a390818cc53f3bac7ddb38059a03410",
+         "f4fd8a6648e2eee26786aaa451b2e7481e4c4094cb5107eb30596c3d57bd3cea",
+         "e826185f6a958f89a188586fad2607b2c947acefe6da8b6790154ccc3332288b",
+         "379078a44a455e70cb86ea1db2e2195ebbb2ea88e98843650c34ec7d966acc6e",
+         "245db394a1a143ff724fd75f978e754d5f154ad2a6481f4b063b25789473974d"
+        ]
+       }
+      ],
+      "stored_frames": [
+       {
+        "frame": 0,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "069f74279a3c7c501355a47c707e60991d1ac8fdb80248df1f0f3c0a6e9ceee6"
+       },
+       {
+        "frame": 1,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "6045aaf0abcb6c9e2a58b0a8cece8dfb824b34af739c7cf6d2c6165e8d8bdf2a"
+       },
+       {
+        "frame": 2,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "6f7a2771d8bfb0490f051d5de19201df9ea524c738b15841470b730d1624f841"
+       },
+       {
+        "frame": 3,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "03772eff0b56b571006ed5f774d7c44412f6298a3f7d1a444c6c31f272abad4c"
+       },
+       {
+        "frame": 4,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "3a3ba33465f1359ecfd0913fef22452052e2d2c193a50210baf266022f2a2b40"
+       },
+       {
+        "frame": 5,
+        "stored": "plain",
+        "bytes": 28224,
+        "sha256": "65e7a56843febee9d10f2f88f3aa52b8cafc312229b05be68818515cb41df9e5"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

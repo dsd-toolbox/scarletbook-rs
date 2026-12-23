@@ -1,0 +1,1 @@
+| 2026-12-20 | text rewrite property tests (#526, step 4) | sacd-spec specification 9 at `cb74526` (9.1 to 9.10) for the model the tests check against, and the charset tables of `spec/charsets` at that commit for the test characters' encodings; the corpus images already in this repository. Tests only. No new sources consulted. |

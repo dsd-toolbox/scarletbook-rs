@@ -669,7 +669,7 @@ pub struct SectorWrite<'a> {
 /// | 12 | 1 | sector format: 0 plain (2048 bytes), 1 raw 2054-byte |
 /// | 13 | 3 | 0 |
 /// | 16 | 8 | the image's length in bytes |
-/// | 24 | 4 | sectors `n`, 1 to 64 |
+/// | 24 | 4 | sectors `n`, 0 to 64 (0 for an empty plan) |
 /// | 28 | 4 | context ranges `c`, 0 to 8 |
 /// | 32 | 8 | FNV-1a (64-bit) of the `n` sectors' original bytes, in order |
 /// | 40 | 8 | FNV-1a (64-bit) of the context sectors (below) |
@@ -696,7 +696,9 @@ pub struct SectorWrite<'a> {
 /// or all of the rewrite matches. It then writes every original sector back, syncs the
 /// image and re-reads those sectors through the file, failing with
 /// [`TextRewriteFailure::RestoreFailed`] if any differs. Restoring twice is harmless, and
-/// the record is kept.
+/// the record is kept. The record of an empty plan (an empty request, which plans no
+/// container) holds no sectors: restoring from it makes the same checks and writes
+/// nothing.
 ///
 /// Audio sectors are not part of the record: a change to them since is not detected,
 /// and not undone.

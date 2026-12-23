@@ -260,7 +260,9 @@ impl UndoRecord {
             _ => return Err(Damaged),
         };
         let (n, c) = (u32_at(24) as usize, u32_at(28) as usize);
-        if n == 0 || n > MAX_SECTORS || c > MAX_RANGES || body.len() != HEADER + c * RANGE + n * ENTRY {
+        // n = 0 is the record of an empty plan (an empty request, specification 9, 9.1
+        // item 3): restoring it checks the image and writes nothing.
+        if n > MAX_SECTORS || c > MAX_RANGES || body.len() != HEADER + c * RANGE + n * ENTRY {
             return Err(Damaged);
         }
         let context: Vec<(u64, u64)> =
@@ -908,6 +910,41 @@ mod tests {
             matches!(&f, TextRewriteFailure::UndoRecordMismatch { other_sectors_changed: true, lsns, .. } if lsns.is_empty()),
             "{f:?}"
         );
+    }
+
+    #[test]
+    fn empty_plan_record_restores_nothing_and_still_checks() {
+        // An empty request plans no container (specification 9, 9.1 item 3): the record
+        // holds no sectors, and restoring from it writes nothing.
+        let img = Spec::simple().build();
+        let p = Disc::open(Cursor::new(img.clone())).unwrap().plan_text_rewrite(&[]).unwrap();
+        assert_eq!(p.sector_writes().count(), 0);
+        let mut mem = Stop::mem(&img);
+        let (r, rec) = apply(&p, &mut mem);
+        r.unwrap();
+        assert!(mem.data() == img, "nothing is written");
+        let rec = rec.expect("the record is saved, and reads back");
+        assert!(rec.sectors.is_empty());
+        rec.restore(&mut mem).unwrap();
+        assert!(mem.data() == img, "restoring writes nothing");
+        // The same record still refuses a changed or foreign image, writing nothing.
+        let mut changed = img.clone();
+        changed[525 * S + 5] ^= 1;
+        let mut mem = Stop::mem(&changed);
+        let f = failure(rec.restore(&mut mem));
+        assert!(
+            matches!(&f, TextRewriteFailure::UndoRecordMismatch { other_sectors_changed: true, lsns, len: None } if lsns.is_empty()),
+            "{f:?}"
+        );
+        assert!(mem.data() == changed);
+        let mut longer = img.clone();
+        longer.extend_from_slice(&[0; S]);
+        let mut mem = Stop::mem(&longer);
+        assert!(matches!(
+            failure(rec.restore(&mut mem)),
+            TextRewriteFailure::UndoRecordMismatch { len: Some(_), .. }
+        ));
+        assert!(mem.data() == longer);
     }
 
     /// The image of the simple spec in a directory of its own, removed when dropped.

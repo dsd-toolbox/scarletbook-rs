@@ -374,6 +374,40 @@ fn warnings_and_rejections() {
     assert_eq!(status_name(12345), "unknown");
 }
 
+/// A master TOC recovered from its copy at LSN 520 or 530 (specification 1, 1.5.3), on by
+/// default: the warning's code string, no slot or track, and the copy's LSN.
+#[test]
+fn master_toc_copy_used_warning() {
+    let s = 2048;
+    let mut img = tiny_image();
+    let master = img[510 * s..520 * s].to_vec();
+    for copy in [520, 530] {
+        img[copy * s..(copy + 10) * s].copy_from_slice(&master);
+    }
+    for (damaged, lsn) in [(&[510][..], 520), (&[510, 520][..], 530)] {
+        let mut img = img.clone();
+        for &d in damaged {
+            img[d * s..d * s + 8].fill(0);
+        }
+        let disc = open(&img).unwrap();
+        let (_, i) = info(disc);
+        let mut got = Vec::new();
+        for idx in 0..i.warning_count {
+            let mut w = SbWarning { code: ptr::null(), slot: 0, track: 0, lsn: 0 };
+            // SAFETY: `disc` is a live handle; `&mut w` is a valid out-pointer.
+            assert_eq!(unsafe { sb_disc_warning(disc, idx, &mut w) }, SbStatus::Ok);
+            // SAFETY: `w.code` is a static NUL-terminated string.
+            let code = unsafe { CStr::from_ptr(w.code) }.to_str().unwrap().to_owned();
+            got.push((code, w.slot, w.track, w.lsn));
+        }
+        // Its own code string, not the fallback "unknown".
+        assert!(got.iter().all(|w| w.0 != "unknown"), "{got:?}");
+        let used: Vec<_> = got.iter().filter(|w| w.0 == "master-toc-copy-used").collect();
+        assert_eq!(used, [&("master-toc-copy-used".to_owned(), -1, 0, lsn)], "{got:?}");
+        free(disc);
+    }
+}
+
 fn layout(disc: *const SbDisc, slot: u32) -> (SbStatus, u32) {
     let mut l = 99;
     // SAFETY: `disc` is NULL or a live handle; `&mut l` is a valid out-pointer.

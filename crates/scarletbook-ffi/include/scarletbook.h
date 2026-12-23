@@ -1806,7 +1806,9 @@ typedef struct SbTrackInfo {
  */
 typedef struct SbWarning {
   /*
-   The LSN the warning concerns (`audio-sector-malformed`), or -1.
+   The LSN the warning concerns, or -1: the malformed sector of
+   `audio-sector-malformed`, the master TOC copy used (520 or 530) of
+   `master-toc-copy-used`.
    */
   int64_t lsn;
   /*

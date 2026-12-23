@@ -351,7 +351,9 @@ pub struct SbTrackInfo {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct SbWarning {
-    /// The LSN the warning concerns (`audio-sector-malformed`), or -1.
+    /// The LSN the warning concerns, or -1: the malformed sector of
+    /// `audio-sector-malformed`, the master TOC copy used (520 or 530) of
+    /// `master-toc-copy-used`.
     pub lsn: i64,
     /// `SbSlot`, or -1 if the warning concerns no area.
     pub slot: i32,
@@ -2606,6 +2608,7 @@ fn warning_code(code: WarningCode) -> &'static CStr {
         WarningCode::AudioSectorMalformed => c"audio-sector-malformed",
         WarningCode::MasterTocCopiesDiffer => c"master-toc-copies-differ",
         WarningCode::SampleFrequencyUnknown => c"sample-frequency-unknown",
+        WarningCode::MasterTocCopyUsed => c"master-toc-copy-used",
         _ => c"unknown",
     }
 }

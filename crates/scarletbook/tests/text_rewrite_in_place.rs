@@ -311,3 +311,45 @@ fn apply_in_place_refuses_differing_copies_of_an_unedited_area() {
     assert!(fs::read(&path).unwrap() == img, "the image is byte for byte as it was");
     assert_eq!(dir.names(), ["disc.iso"], "no undo record and no temporary file");
 }
+
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "file I/O; rewrite::in_place::tests::empty_plan_record_restores_nothing_and_still_checks covers it"
+)]
+fn empty_plan_through_files() {
+    // An empty request plans no container (specification 9, 9.1 item 3).
+    let dir = TempDir::new("empty");
+    let img = Spec::simple().build();
+    let path = dir.path("disc.iso");
+    fs::write(&path, &img).unwrap();
+    let p = plan_file(&path, &[]);
+    assert!(p.containers().is_empty());
+    // A copy: byte for byte the image.
+    let copy = dir.path("copy.iso");
+    p.apply_to_copy(&path, &copy, rewrite::CopyOptions::new()).unwrap();
+    assert!(fs::read(&copy).unwrap() == img);
+    // In place: the image as it was, and the record written and kept.
+    let undo = p.apply_in_place(&path, InPlaceOptions::new()).unwrap();
+    assert!(fs::read(&path).unwrap() == img);
+    assert_eq!(dir.names(), ["copy.iso", "disc.iso", "disc.iso.sbundo"]);
+    let record = fs::read(&undo).unwrap();
+    // Restoring from it writes nothing, and keeps it.
+    rewrite::restore_from_undo(&path, &undo).unwrap();
+    assert!(fs::read(&path).unwrap() == img);
+    assert!(fs::read(&undo).unwrap() == record);
+    // The same record refuses an image with a changed TOC sector, and one of another
+    // length, writing nothing.
+    let mut changed = img.clone();
+    changed[525 * S + 5] ^= 1;
+    fs::write(&path, &changed).unwrap();
+    let f = failure(rewrite::restore_from_undo(&path, &undo));
+    assert!(matches!(f, TextRewriteFailure::UndoRecordMismatch { other_sectors_changed: true, .. }), "{f:?}");
+    assert!(fs::read(&path).unwrap() == changed);
+    let mut longer = img.clone();
+    longer.extend_from_slice(&[0; S]);
+    fs::write(&path, &longer).unwrap();
+    let f = failure(rewrite::restore_from_undo(&path, &undo));
+    assert!(matches!(f, TextRewriteFailure::UndoRecordMismatch { len: Some(_), .. }), "{f:?}");
+    assert!(fs::read(&path).unwrap() == longer);
+}

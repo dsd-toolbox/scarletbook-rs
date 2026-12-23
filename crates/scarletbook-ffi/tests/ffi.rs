@@ -384,7 +384,8 @@ fn master_toc_copy_used_warning() {
     for copy in [520, 530] {
         img[copy * s..(copy + 10) * s].copy_from_slice(&master);
     }
-    for (damaged, lsn) in [(&[510][..], 520), (&[510, 520][..], 530)] {
+    let cases: &[(&[usize], i64)] = &[(&[510], 520), (&[510, 520], 530)];
+    for &(damaged, lsn) in cases {
         let mut img = img.clone();
         for &d in damaged {
             img[d * s..d * s + 8].fill(0);

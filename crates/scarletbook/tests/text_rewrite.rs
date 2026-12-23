@@ -178,8 +178,10 @@ fn master_copies_differ() {
 #[test]
 fn master_copy_recovered_is_refused() {
     let edit = [TextEdit::new(area(AreaTextItem::Copyright), "X")];
-    // A bad signature, and a version major number of 99, at LSN 510.
-    for (at, byte) in [(0, 0u8), (8, 99)] {
+    // A bad signature, and a version major number of 99 (not under Miri: the same path), at
+    // LSN 510.
+    let cases: &[(usize, u8)] = if cfg!(miri) { &[(0, 0)] } else { &[(0, 0), (8, 99)] };
+    for &(at, byte) in cases {
         let mut img = Spec::simple().build();
         img[510 * S + at] = byte;
         let disc = Disc::open(Cursor::new(img.clone())).unwrap();

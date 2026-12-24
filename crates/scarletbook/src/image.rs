@@ -147,10 +147,11 @@ impl ImageOptions {
     /// [`crate::read_at::unreadable_error`] from a damaged medium, count as missing sectors
     /// with recovery: a signature that cannot be read is not found, and a copy that cannot
     /// be read is not usable, so the next one is tried. If the image is rejected after such a
-    /// read, the rejection is [`Error::Io`] with the first of those errors, never
-    /// `not-scarletbook` or `master-toc-truncated` without it, since the error may be
-    /// temporary. Without recovery the first read error is returned at once, as
-    /// [`Error::Io`].
+    /// read, the rejection is [`Error::RejectedAfterIo`]: the rejection code the failed reads
+    /// give as missing sectors (`not-scarletbook` if no signature was found,
+    /// `master-toc-truncated` if LSN 510 could not be read) as [`Error::code`], with the
+    /// first I/O error as its source, since the error may be temporary. Without recovery the
+    /// first read error is returned at once, as [`Error::Io`].
     pub fn with_toc_recovery(mut self, recover: bool) -> Self {
         self.toc_recovery = recover;
         self
@@ -230,8 +231,8 @@ impl<R: Read + Seek> Image<R> {
         // when no format matches at LSN 510. Without recovery, a read error is returned at
         // once (1.3 item 5 allows it). With recovery, bytes whose read fails do not exist, so
         // the candidate does not match (1.4 item 1); if no candidate matches anywhere, the
-        // first such error is returned instead of not-scarletbook, so that the caller sees it
-        // (1.3 item 5).
+        // rejection is not-scarletbook with the first such error, so that the caller sees it
+        // (1.3 item 5, 1.5.3 item 5).
         let mut failed: Option<io::Error> = None;
         let copies: &[u32] = if recover { &MASTER_TOC_COPIES } else { &[] };
         for &lsn in std::iter::once(&MASTER_TOC_LSN).chain(copies) {
@@ -261,9 +262,9 @@ impl<R: Read + Seek> Image<R> {
                 }
             }
         }
-        if let Some(e) = failed {
-            sb_log!(&log, Info, "no sector format matches, after a read error: {e}");
-            return Err(e.into());
+        if let Some(io) = failed {
+            sb_log!(&log, Info, "no sector format matches, after a read error: {io}");
+            return Err(Error::RejectedAfterIo { rejection: Box::new(Error::NotScarletbook), io });
         }
         sb_log!(&log, Info, "no sector format matches: not a Scarletbook image");
         Err(Error::NotScarletbook)

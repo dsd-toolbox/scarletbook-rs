@@ -409,6 +409,57 @@ fn master_toc_copy_used_warning() {
     }
 }
 
+/// A read callback over `tiny_image` whose reads of LSN 510 to 539 fail with
+/// `SB_READ_UNREADABLE` (if `min_len` is 0) or only those longer than `min_len` bytes.
+struct FailingToc {
+    bytes: Vec<u8>,
+    min_len: usize,
+}
+
+unsafe extern "C" fn failing_toc_read_at(user: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i64 {
+    // SAFETY: `user` is the test's `FailingToc`, alive for the disc's life; only read.
+    let f = unsafe { &*user.cast::<FailingToc>() };
+    if len > f.min_len && offset < 540 * 2048 && offset + len as u64 > 510 * 2048 {
+        return SB_READ_UNREADABLE;
+    }
+    let start = usize::try_from(offset).unwrap_or(usize::MAX).min(f.bytes.len());
+    let n = len.min(f.bytes.len() - start);
+    // SAFETY: the library passes a buffer valid for `len >= n` bytes of writes, which does
+    // not overlap the source.
+    unsafe { std::slice::from_raw_parts_mut(buf, n) }.copy_from_slice(&f.bytes[start..start + n]);
+    n as i64
+}
+
+/// Every read of the master TOC copies fails (the default TOC recovery): the rejection's
+/// status, `not-scarletbook` when no signature could be read, `master-toc-truncated` when
+/// only the 10-sector reads failed, with the I/O error in the message (specification 1, 1.3
+/// item 5).
+#[test]
+fn rejection_after_an_io_error() {
+    let mut img = tiny_image();
+    let master = img[510 * 2048..520 * 2048].to_vec();
+    for copy in [520, 530] {
+        img[copy * 2048..(copy + 10) * 2048].copy_from_slice(&master);
+    }
+    for (min_len, status) in [(0, SbStatus::NotScarletbook), (8, SbStatus::MasterTocTruncated)] {
+        let f = FailingToc { bytes: img.clone(), min_len };
+        let mut disc = ptr::dangling_mut();
+        // SAFETY: `failing_toc_read_at` may be called with `user` (the `FailingToc`, which
+        // outlives the call) from any thread; `&mut disc` is a valid out-pointer.
+        let s = unsafe {
+            sb_disc_open_callbacks_at(
+                Some(failing_toc_read_at),
+                f.bytes.len() as u64,
+                ptr::from_ref(&f).cast_mut().cast(),
+                &mut disc,
+            )
+        };
+        assert_eq!(s, status, "min_len {min_len}: {}", last_error());
+        assert!(disc.is_null());
+        assert!(last_error().contains("after a read error"), "{}", last_error());
+    }
+}
+
 fn layout(disc: *const SbDisc, slot: u32) -> (SbStatus, u32) {
     let mut l = 99;
     // SAFETY: `disc` is NULL or a live handle; `&mut l` is a valid out-pointer.
@@ -728,7 +779,10 @@ fn callbacks() {
     free(disc);
 
     assert_eq!(open_callbacks(None, &mut user).unwrap_err(), SbStatus::InvalidArgument);
-    assert_eq!(open_callbacks(Some(cb_read_lies), &mut user).unwrap_err(), SbStatus::Io);
+    // Every read fails: with the default TOC recovery, the rejection after an I/O error
+    // (specification 1, 1.3 item 5), with the error in the message.
+    assert_eq!(open_callbacks(Some(cb_read_lies), &mut user).unwrap_err(), SbStatus::NotScarletbook);
+    assert!(last_error().contains("after a read error"), "{}", last_error());
 }
 
 /// A tiny image (one area, no audio) so that Miri can check the handle and copy-out code.
@@ -2552,7 +2606,9 @@ fn read_at_callbacks_and_callback_clones() {
     assert!(d.is_null());
     // SAFETY: `cb_read_at_lies` writes nothing; `&mut d` is a valid out-pointer.
     let s = unsafe { sb_disc_open_callbacks_at(Some(cb_read_at_lies), 1 << 20, ptr::null_mut(), &mut d) };
-    assert_eq!(s, SbStatus::Io);
+    // Every read fails: the rejection after an I/O error, with the error in the message.
+    assert_eq!(s, SbStatus::NotScarletbook);
+    assert!(last_error().contains("after a read error"), "{}", last_error());
     assert!(d.is_null());
     // Clones through read and seek callbacks: of the same image, or refused.
     let mut same = SeekUser(&user, 0);

@@ -928,11 +928,12 @@ fn read_master<R: Read + Seek>(
         Err(first) if recover => {
             // 1.5.3 items 2 and 5: the first usable copy, else the error of LSN 510. A copy
             // whose 10-sector read fails with an I/O error is not usable, like one whose
-            // sectors are missing (1.3 item 5, 1.5.3 item 1). If any of these reads failed with
-            // an I/O error, the rejection is that error (the first), so that the caller sees it.
+            // sectors are missing (1.3 item 5, 1.5.3 item 1). The rejection is that of LSN 510
+            // as missing sectors (master-toc-truncated for a failed read, 1.5.3 item 5), with
+            // the first I/O error of these reads if there was one, so that the caller sees it.
             let (mut io, rejection) = match first {
-                e @ Error::Io(_) => (Some(e), None),
-                e => (None, Some(e)),
+                Error::Io(e) => (Some(e), Error::MasterTocTruncated),
+                e => (None, e),
             };
             let mut found = None;
             for lsn in MASTER_TOC_COPIES {
@@ -941,14 +942,16 @@ fn read_master<R: Read + Seek>(
                         found = Some((buf, lsn));
                         break;
                     }
-                    Err(e @ Error::Io(_)) if io.is_none() => io = Some(e),
+                    Err(Error::Io(e)) if io.is_none() => io = Some(e),
                     Err(_) => {}
                 }
             }
             let Some((buf, lsn)) = found else {
                 sb_log!(&warnings.log, Info, "rejected: no master TOC copy can be used");
-                // One of the two is set: the error of LSN 510 is in one or the other.
-                return Err(io.or(rejection).unwrap_or(Error::NotScarletbook));
+                return Err(match io {
+                    Some(io) => Error::RejectedAfterIo { rejection: Box::new(rejection), io },
+                    None => rejection,
+                });
             };
             sb_log!(
                 &warnings.log,

@@ -105,6 +105,18 @@ fn copy_used(disc: &Disc<impl Read + Seek>) -> Vec<Option<u32>> {
     disc.warnings().iter().filter(|w| w.code == WarningCode::MasterTocCopyUsed).map(|w| w.lsn).collect()
 }
 
+/// A rejection after an I/O error (specification 1, 1.3 item 5): its code and its source,
+/// the injected error.
+fn rejected_after_io(e: &Error, code: &str) -> bool {
+    use std::error::Error as _;
+    matches!(e, Error::RejectedAfterIo { .. })
+        && e.code() == Some(code)
+        && e.class() == scarletbook::ErrorClass::Rejected
+        && e.source()
+            .and_then(|s| s.downcast_ref::<io::Error>())
+            .is_some_and(|io| io.to_string() == "injected failure")
+}
+
 fn copies_differ(disc: &Disc<impl Read + Seek>) -> usize {
     disc.warnings().iter().filter(|w| w.code == WarningCode::MasterTocCopiesDiffer).count()
 }
@@ -259,7 +271,7 @@ fn failed_read_uses_the_next_copy() {
         let disc = open(&[510, 520], true).unwrap();
         assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (530, vec![Some(530)]), "{format:?}");
         let e = open(&[510, 520, 530], true).err().unwrap();
-        assert!(matches!(e, Error::Io(_)), "{format:?}: {e:?}");
+        assert!(rejected_after_io(&e, "master-toc-truncated"), "{format:?}: {e:?}");
         let e = open(&[510], false).err().unwrap();
         assert!(matches!(e, Error::Io(_)), "{format:?}: {e:?}");
         // LSN 510 usable: a copy whose read fails is neither used nor compared.
@@ -271,8 +283,9 @@ fn failed_read_uses_the_next_copy() {
 
 /// The cases of the corpus README for I/O errors (specification 1, 1.3 item 5), on the
 /// small image and with detection: every read of LSN 510 to 519 failing gives copy 2, of 510
-/// to 529 copy 3, of 510 to 539 a rejection that is the I/O error; so does failing only the
-/// 10-sector reads of the three copies, the signatures still read. Without recovery, the
+/// to 529 copy 3, of 510 to 539 `not-scarletbook` after the I/O error; failing only the
+/// 10-sector reads of the three copies, the signatures still read, gives
+/// `master-toc-truncated` after it. Without recovery, the
 /// first I/O error is returned. The corpus image itself is checked in the conformance tests.
 #[test]
 fn io_errors_with_detection() {
@@ -284,14 +297,14 @@ fn io_errors_with_detection() {
     let disc = Disc::open(reader(lsns(510, 530))).unwrap();
     assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (530, vec![Some(530)]));
     let e = Disc::open(reader(lsns(510, 540))).err().unwrap();
-    assert!(matches!(e, Error::Io(_)), "{e:?}");
+    assert!(rejected_after_io(&e, "not-scarletbook"), "{e:?}");
     // The signature bytes of each copy read; the rest of LSN 510 to 539 does not.
     let only_tocs = Failing {
         inner: tail(img.clone(), SectorFormat::Plain),
         bad: [510, 520, 530].iter().map(|&l| after_signature(l, SectorFormat::Plain)).collect(),
     };
     let e = Disc::open(only_tocs).err().unwrap();
-    assert!(matches!(e, Error::Io(_)), "{e:?}");
+    assert!(rejected_after_io(&e, "master-toc-truncated"), "{e:?}");
     let e = Disc::options().with_toc_recovery(false).open(reader(lsns(510, 520))).err().unwrap();
     assert!(matches!(e, Error::Io(_)), "{e:?}");
 }

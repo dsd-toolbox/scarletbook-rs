@@ -6,7 +6,7 @@
 
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
-use scarletbook::{Disc, Error};
+use scarletbook::{Disc, Error, ErrorClass};
 use scarletbook_conformance::{check_opened, corpus_dir, load_manifest};
 use serde_json::Value;
 
@@ -46,37 +46,42 @@ fn expected(id: &str) -> Value {
     cases.into_iter().find(|c| c["id"] == id).unwrap()["expected"].clone()
 }
 
-fn check(reader: Failing, id: &str) {
-    let report = check_opened(Disc::open(reader), &expected(id));
-    assert!(report.failures.is_empty(), "as {id}: {:?}", report.failures);
-    assert!(report.tracks_compared > 0, "as {id}: no audio compared");
+/// Opens `reader` and compares it with `expected`, rejections by code, as for an image file.
+fn check(reader: Failing, expected: &Value, what: &str) {
+    let report = check_opened(Disc::open(reader), expected);
+    assert!(report.failures.is_empty(), "{what}: {:?}", report.failures);
 }
 
-/// Failing LSN 510 to 519 gives `recovery-master-copy-2`, 510 to 529
-/// `recovery-master-copy-3`; failing only the 10-sector reads of LSN 510 (the signature
-/// still reads) gives the same.
-#[test]
-fn failed_reads_recover_as_the_corpus_cases() {
-    check(full_text((510, 520), 0), "recovery-master-copy-2");
-    check(full_text((510, 530), 0), "recovery-master-copy-3");
-    check(full_text((510, 520), 8), "recovery-master-copy-2");
-    check(full_text((510, 530), 8), "recovery-master-copy-3");
+/// The I/O error a rejection keeps visible: its source, the injected error.
+fn source_is_injected(e: &Error) -> bool {
+    use std::error::Error as _;
+    e.source()
+        .and_then(|s| s.downcast_ref::<io::Error>())
+        .is_some_and(scarletbook::read_at::is_unreadable_error)
 }
 
-/// No usable copy after an I/O error: rejected with the I/O error visible (`Error::Io`),
-/// where the corpus entries give `not-scarletbook` (every read of LSN 510 to 539 fails) and
-/// `master-toc-truncated` (only the 10-sector reads fail).
+/// The corpus README's four cases. Failing LSN 510 to 519 gives `recovery-master-copy-2`,
+/// 510 to 529 `recovery-master-copy-3`, and 510 to 539 `recovery-master-none`
+/// (`not-scarletbook`), with the I/O error visible; failing only the 10-sector reads (the
+/// signature at 510 still reads) gives the first two the same, and the third
+/// `master-toc-truncated`, with the I/O error visible.
 #[test]
-fn failed_reads_keep_the_io_error_visible() {
+fn failed_reads_as_the_corpus_cases() {
+    let truncated = serde_json::json!({"outcome": "reject", "error": "master-toc-truncated", "warnings": []});
     for min_len in [0, 8] {
+        let what = |id: &str| format!("{id}, min_len {min_len}");
+        check(full_text((510, 520), min_len), &expected("recovery-master-copy-2"), &what("copy 2"));
+        check(full_text((510, 530), min_len), &expected("recovery-master-copy-3"), &what("copy 3"));
+        let none = if min_len == 0 { expected("recovery-master-none") } else { truncated.clone() };
+        check(full_text((510, 540), min_len), &none, &what("none"));
+        // The rejection keeps the I/O error visible: its source.
         let e = Disc::open(full_text((510, 540), min_len)).err().unwrap();
-        assert!(matches!(e, Error::Io(_)), "min_len {min_len}: {e:?}");
-        assert!(scarletbook::read_at::is_unreadable_error(match &e {
-            Error::Io(io) => io,
-            _ => unreachable!(),
-        }));
+        assert!(matches!(e, Error::RejectedAfterIo { .. }), "min_len {min_len}: {e:?}");
+        assert_eq!(e.class(), ErrorClass::Rejected, "min_len {min_len}");
+        assert!(source_is_injected(&e), "min_len {min_len}: {e:?}");
+        assert!(e.to_string().contains("read error"), "{e}");
     }
-    // Without recovery the first I/O error is returned too.
+    // Without recovery the first I/O error is returned, as `Error::Io`.
     let e = Disc::options().with_toc_recovery(false).open(full_text((510, 520), 0)).err().unwrap();
     assert!(matches!(e, Error::Io(_)), "{e:?}");
 }

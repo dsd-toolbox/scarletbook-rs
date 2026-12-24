@@ -84,6 +84,30 @@ def main():
         expect(sorted(p.name for p in (d / "changelog.d").iterdir()) == ["README.md"], "changelog fragments removed")
         expect(not any((d / "cleanroom.d").iterdir()), "cleanroom fragments removed")
 
+    # A release candidate's version (#555): X.Y.Z-rc.N, N from 1 with no leading zero.
+    for version in ["0.2.0-rc.1", "0.2.0-rc.12"]:
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            fixture(d)
+            r = run(d, "assemble", version, "2026-02-02")
+            expect(r.returncode == 0, f"assemble accepts {version}: {r.stderr}")
+            c = (d / "CHANGELOG.md").read_text(encoding="utf-8")
+            expect(f"## [Unreleased]\n\n## [{version}] - 2026-02-02\n\n### Added\n" in c,
+                   f"assemble writes the {version} heading")
+    for version, date in [("0.2.0-rc", "2026-02-02"), ("0.2.0-rc.0", "2026-02-02"),
+                          ("0.2.0-rc.01", "2026-02-02"), ("0.2.0-beta.1", "2026-02-02"),
+                          ("0.2.0-rc.1.2", "2026-02-02"), ("0.2.0-RC.1", "2026-02-02"),
+                          ("v0.2.0", "2026-02-02"), ("0.2", "2026-02-02"),
+                          ("0.2.0", "2026-2-2"), ("0.2.0", "today")]:
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            fixture(d)
+            r = run(d, "assemble", version, date)
+            expect(r.returncode == 1, f"assemble refuses {version} {date}")
+            expect((d / "CHANGELOG.md").read_text(encoding="utf-8") == CHANGELOG
+                   and (d / "changelog.d" / "a.md").exists(),
+                   f"assemble of {version} {date} changes nothing")
+
     for name, content, what in [
         ("changelog.d/x.md", "Bogus\n- x\n", "an unknown section"),
         ("changelog.d/x.md", "Added\nno list item\n", "an entry that is not a list item"),
@@ -124,9 +148,23 @@ def main():
         git("tag", "base")
         return git
 
+    def release(version):
+        return ({"CHANGELOG.md": f"# Changelog\n\n## [Unreleased]\n\n## [{version}] - 2026-02-02\n\n"
+                                 "## [1.0.0] - 2026-01-01\n"},
+                {"Cargo.toml": f'[workspace.package]\nversion = "{version}"\n'})
+
     heading = "# Changelog\n\n## [Unreleased]\n\n## [1.0.1] - 2026-02-02\n\n## [1.0.0] - 2026-01-01\n"
     bumped = '[workspace.package]\nversion = "1.0.1"\n'
-    for desc, files, ok in [
+    # Release candidates (#555): accepted as release marks in the X.Y.Z-rc.N form only. The
+    # code change makes `require` depend on the marks.
+    code = {"crates/x/src/lib.rs": "// v2\n"}
+    rc_cases = [(f"a release candidate {v} with a code change", {**h, **c, **code}, True)
+                for v in ["1.0.1-rc.1", "1.0.1-rc.10"] for h, c in [release(v)]]
+    rc_cases += [(f"a code change with the release marks of {v}", {**h, **c, **code}, False)
+                 for v in ["1.0.1-rc", "1.0.1-rc.0", "1.0.1-rc.01", "1.0.1-beta.1", "1.0.1-rc.1.2",
+                           "1.0.1-rc.1+build"]
+                 for h, c in [release(v)]]
+    for desc, files, ok in rc_cases + [
         ("a release with a new heading and a version bump", {"CHANGELOG.md": heading, "Cargo.toml": bumped}, True),
         ("a code change that only adds a release heading", {"CHANGELOG.md": heading, "crates/x/src/lib.rs": "// v2\n"}, False),
         ("a version bump without a release heading", {"Cargo.toml": bumped}, False),
@@ -144,6 +182,27 @@ def main():
             git("commit", "-q", "-m", "change")
             r = run(d, "require", "base")
             expect((r.returncode == 0) == ok, f"require {'accepts' if ok else 'refuses'} {desc}: {r.stderr.strip()}")
+
+    # The final release after a candidate (#555): one more commit on the release-prep branch
+    # changes only the version lines and the changelog date. Since the candidate's base it is
+    # a release in the X.Y.Z form; since the candidate alone, too.
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        git = repo(d)
+        h, c = release("1.0.1-rc.1")
+        for name, content in {**h, **c}.items():
+            (d / name).write_text(content, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "1.0.1-rc.1")
+        git("tag", "rc")
+        (d / "CHANGELOG.md").write_text(h["CHANGELOG.md"].replace("[1.0.1-rc.1] - 2026-02-02", "[1.0.1] - 2026-02-03"),
+                                        encoding="utf-8")
+        (d / "Cargo.toml").write_text(c["Cargo.toml"].replace("1.0.1-rc.1", "1.0.1"), encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "1.0.1")
+        for base in ["base", "rc"]:
+            r = run(d, "require", base)
+            expect(r.returncode == 0, f"require accepts the final after a candidate, since {base}: {r.stderr.strip()}")
 
     # A release that folds fragments in deletes them; that passes without the release marks.
     with tempfile.TemporaryDirectory() as t:

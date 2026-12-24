@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 # Releasing
 
-A release is a tag `vX.Y.Z` on the merge commit of the pull request that prepares it. That
-pull request sets the version in two places (the build fails if they disagree):
+A release is a tag `vX.Y.Z` on the merge commit of the pull request that prepares it. A minor
+release, and an urgent fix that changes API or behaviour, go out first as a release candidate
+`vX.Y.Z-rc.N` (below, "Release candidates").
+That pull request sets the version in two places (the build fails if they disagree):
 
 - `version` under `[workspace.package]` in `Cargo.toml`, which `scarletbook`,
   `scarletbook-ffi` and the unpublished crates follow, and which the tag must match;
@@ -48,6 +50,112 @@ runs both command blocks exactly as written, each in a new empty directory, comp
 output with what the README shows, and checks that the pin, that sentence and the tag name one
 version. That run is what makes the sentence true. If it fails, it opens an issue "Quick start
 failed against vX.Y.Z" (or comments on it); fix the README in a follow-up pull request.
+
+## Release candidates (#554, #555)
+
+From the first release after 1.5.0, a minor release, and an urgent fix that changes API or
+behaviour, first go out as a release candidate `X.Y.Z-rc.N`, tagged `vX.Y.Z-rc.N`. The
+consumers test the candidate before the final release, as agreed with them on
+[#554](https://github.com/dsd-toolbox/scarletbook-rs/issues/554). N starts at 1 and has no
+leading zero. `fragments.py` and `release.yml` accept no other suffix: a tag such as
+`v1.5.1-beta.1` stops in `preflight`.
+
+**The candidate.** The release-preparation pull request is opened when the release's content
+is fixed and `main` is green. It does everything above, with three differences:
+
+- the version is `X.Y.Z-rc.1`: the workspace `version`, `scarletbook-ffi`'s pin
+  `version = "=X.Y.Z-rc.1"`, both lockfiles, and the CHANGELOG.md heading
+  (`fragments.py assemble X.Y.Z-rc.1 DATE` writes `## [X.Y.Z-rc.1] - DATE`);
+- what only names the release, such as the C ABI table in `docs/c-abi.md` or the section of
+  `benchmarks/RESULTS.md`, names the final `X.Y.Z` already;
+- the README's Quick start stays on the last final release. `quickstart.yml` skips a
+  candidate's tag, and the weekly run tests the README on `main`, which must name a version
+  on crates.io.
+
+Once it has merged, the tag `vX.Y.Z-rc.1` on its merge commit runs `release.yml` as for a
+final release: every asset, the attestation, and the crates on crates.io through trusted
+publishing. The GitHub release is a pre-release, and its notes say that it is a candidate.
+Cargo never selects a pre-release for a requirement that doesn't name one: neither
+`scarletbook = "1.5"` nor `"=1.5.0"` picks `1.5.1-rc.1` (Cargo's semver rules for
+[pre-releases](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#pre-releases)).
+Only a consumer who asks for it, as in `"=1.5.1-rc.1"`, gets it.
+Whether crates.io accepts pre-releases through trusted publishing is checked by the first
+candidate (#555).
+
+**The notice.** With the candidate, open the issue "How to prepare for X.Y.Z" in this
+repository, and link it from each consumer's integration issue. Its sections come in this
+order:
+
+1. the versions to pin, and what stays at its old version;
+2. new and changed API, with signatures;
+3. new error and warning codes, and new enum variants;
+4. changed behaviour of existing calls, and changed defaults;
+5. a "Prepare:" line for each point a consumer should act on;
+6. what does **not** change: the ABI, the minimum Rust version, and the output on ordinary
+   input;
+7. speed: the before/after table, or "unmeasured" with the reason;
+8. release files: the asset list, and any change to how they are built;
+9. what is still open.
+
+The skeleton comes from the changelog fragments of the release. An agent adds the "Prepare:"
+lines, what does not change, and the open points, and the reviewer checks the notice before
+it is posted. Each consumer answers in the notice with the version it tested, and either
+"works" or the problem; sacdfs also says whether its output is byte-identical.
+
+**The time limit** runs from the notice:
+
+| Release | Limit |
+|---|---|
+| a minor release | 24 hours |
+| an urgent fix | 4 hours |
+| `rc.2` and later, changing only what was reported | 4 hours |
+| `rc.2` and later, changing anything else | the release's full limit again |
+
+The release goes ahead once every consumer has answered, or when the limit passes without an
+answer. A reported problem holds the release until it has an answer here: repaired (in a new
+candidate), not a fault, or known and documented. Plan for one release run taking 1 to 2
+hours of CI when macOS arm64 runners are short.
+
+**Between the candidate and the final**, `main` takes only fixes for what a candidate showed;
+other pull requests wait. Each fix is reviewed and merged as usual, with its fragments. A
+pull request then makes the next candidate, `X.Y.Z-rc.2`. It runs
+`fragments.py assemble X.Y.Z-rc.2 DATE`, moves the new section's entries into the candidate's
+section, and renames that section `## [X.Y.Z-rc.2] - DATE`, so the release keeps one
+CHANGELOG.md section. It also sets the version lines to `X.Y.Z-rc.2`. Tag it as before, and
+post the change on the notice; the time limit starts again (above).
+
+**The final** is one more pull request, after the last candidate `vX.Y.Z-rc.N`. It changes
+only the version lines and the dates:
+
+- `X.Y.Z-rc.N` becomes `X.Y.Z` in `Cargo.toml`, `crates/scarletbook-ffi/Cargo.toml`, both
+  lockfiles and the CHANGELOG.md heading, whose date becomes the release date;
+- the README's Quick start moves from the last final release to `X.Y.Z` with that date.
+
+The release-preparation review checks that with a diff against the candidate's tag. The
+check prints nothing if every changed file differs only in those versions and in dates:
+
+```sh
+cand=vX.Y.Z-rc.N final=X.Y.Z prev=W.V.U   # prev: the last final release, which the Quick start names
+date='[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}'
+git diff --stat "$cand" HEAD
+for f in $(git diff --name-only "$cand" HEAD); do
+  old="s/${final//./\\.}-rc\.[1-9][0-9]*/$final/g"
+  [[ $f == README.md ]] && old="$old; s/${prev//./\\.}/$final/g"
+  diff <(git show "$cand:$f" | sed -e "$old" -e "s/$date/DATE/g") \
+       <(git show "HEAD:$f" | sed -e "s/$date/DATE/g") > /dev/null \
+    || echo "$f: changes more than the version and the date"
+done
+```
+
+Read the `--stat` list too. It should name only those files. A file that the check names, or
+a Quick start example that a changed API needs, is not part of the final. It goes in a fix
+and a new candidate instead. The tag `vX.Y.Z` then makes a normal release. Afterwards, post
+one comment with the published version on the notice and close it. The short issue on sacdfs
+after each verified release stays as it is.
+
+**A patch release without a change in API or behaviour** needs no candidate and no waiting
+period. Its notice is one line: the version, "no change in API or behaviour", and a link to
+its CHANGELOG.md section.
 
 Pushing the tag runs `.github/workflows/release.yml`:
 

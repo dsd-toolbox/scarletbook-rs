@@ -233,17 +233,8 @@ fn check_case(root: &Path, out_dir: &Path, case: &Value) -> Vec<String> {
 ///
 /// TODO(#546 step 2): a rewrite reads without the recovery of specification 1, 1.5.3 and
 /// 3, 3.2.1 (9.4 item 1). The first case's image comes with #546's corpus update.
-///
-/// TODO(sacd-spec#59): the cases of 9.4 items 4, 6, 9 and 10 that answer sacd-spec#59 are
-/// checked by the change that aligns the code with that answer.
-const NOT_YET: [(&str, &str); 6] = [
-    ("rewrite-needs-recovery", "#546 step 2"),
-    ("rewrite-recovered-slot-is-skipped", "#546 step 2"),
-    ("rewrite-unrepresentable-and-too-long", "sacd-spec#59"),
-    ("rewrite-overlap-toc2-is-toc1", "sacd-spec#59"),
-    ("rewrite-overlap-skipped-slot", "sacd-spec#59"),
-    ("rewrite-master-copies-both-differ", "sacd-spec#59"),
-];
+const NOT_YET: [(&str, &str); 2] =
+    [("rewrite-needs-recovery", "#546 step 2"), ("rewrite-recovered-slot-is-skipped", "#546 step 2")];
 
 #[test]
 fn rewrite_corpus() {
@@ -282,4 +273,29 @@ fn rewrite_corpus() {
     assert!(failed.is_empty(), "{} of {} cases failed: {failed:?}", failed.len(), cases.len());
     // One image per case that is applied, and no temporary file, copy or undo record.
     assert_eq!(fs::read_dir(&out.0).unwrap().count(), ok, "files left in the output directory");
+}
+
+/// The order of a report list (specification 9, 9.10): the disc, then slot `2ch`'s area and
+/// track text, then slot `mch`'s, whatever the request's order.
+#[test]
+fn overflows_in_report_order() {
+    let input = corpus_dir().join("images/dsd-stereo-mch-2048.iso");
+    let mut disc = Disc::open(BufReader::new(File::open(&input).unwrap())).unwrap();
+    let long = |n| "x".repeat(n);
+    let edits = [
+        TextEdit::new(TextTarget::Area(Slot::Multichannel, AreaTextItem::Description), long(1950)),
+        TextEdit::new(
+            TextTarget::Track { slot: Slot::TwoChannel, track: 1, item: TrackTextItem::Title },
+            long(1600),
+        ),
+        TextEdit::new(TextTarget::Area(Slot::TwoChannel, AreaTextItem::Description), long(1950)),
+        TextEdit::new(TextTarget::Disc(DiscTextItem::AlbumTitle), long(2100)),
+    ];
+    let r = match disc.plan_text_rewrite(&edits) {
+        Err(Error::TextRewriteRefused(r)) => r,
+        other => panic!("{other:?}"),
+    };
+    let TextRewriteRefusal::DoesNotFit { overflows, .. } = &*r else { panic!("{r:?}") };
+    let got: Vec<String> = overflows.iter().map(|o| o.container.to_string()).collect();
+    assert_eq!(got, ["disc", "area:2ch", "tracks:2ch", "area:mch"]);
 }

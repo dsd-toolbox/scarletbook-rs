@@ -822,7 +822,9 @@ pub(crate) fn read_toc<R: Read + Seek>(
     if areas.is_empty() {
         sb_log!(&warnings.log, Info, "rejected: no audio areas");
         // An I/O error led there: the caller sees it with no-audio-areas, as it can be
-        // temporary (specification 1, 1.3 item 5).
+        // temporary (specification 1, 1.3 item 5). Any area TOC read that failed counts,
+        // including one of a slot skipped for another reason. TODO(sacd-spec#66): 1.3 item 5
+        // does not say which failed reads "led there".
         return Err(match warnings.io.take() {
             Some(io) => Error::RejectedAfterIo { rejection: Box::new(Error::NoAudioAreas), io },
             None => Error::NoAudioAreas,

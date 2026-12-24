@@ -22,9 +22,17 @@ use scarletbook::{Disc, Error, Slot};
 use scarletbook_conformance::{corpus_dir, sha256_hex};
 use serde_json::{Value, json};
 
+/// A slot's name in the rewrite manifest (specification 9, 9.10): `2ch` or `mch`.
+fn slot_name(slot: Slot) -> &'static str {
+    match slot {
+        Slot::TwoChannel => "2ch",
+        Slot::Multichannel => "mch",
+    }
+}
+
 fn slot(v: &Value) -> Slot {
     let name = v["slot"].as_str().unwrap();
-    *Slot::ALL.iter().find(|s| s.name() == name).unwrap_or_else(|| panic!("slot {name}"))
+    *Slot::ALL.iter().find(|&&s| slot_name(s) == name).unwrap_or_else(|| panic!("slot {name}"))
 }
 
 fn by_name<T: Copy>(all: &[T], name: fn(T) -> &'static str, field: &str) -> T {
@@ -49,9 +57,11 @@ fn target(v: &Value) -> TextTarget {
 fn target_json(t: TextTarget) -> Value {
     match t {
         TextTarget::Disc(item) => json!({"scope": "disc", "field": item.name()}),
-        TextTarget::Area(slot, item) => json!({"scope": "area", "slot": slot.name(), "field": item.name()}),
+        TextTarget::Area(slot, item) => {
+            json!({"scope": "area", "slot": slot_name(slot), "field": item.name()})
+        }
         TextTarget::Track { slot, track, item } => {
-            json!({"scope": "track", "slot": slot.name(), "track": track, "field": item.name()})
+            json!({"scope": "track", "slot": slot_name(slot), "track": track, "field": item.name()})
         }
         _ => panic!("target {t:?}"),
     }
@@ -78,7 +88,7 @@ fn check_plan(case: &Value, input: &Path, out_dir: &Path, plan: &TextRewritePlan
         .map(|a| {
             let counts =
                 json!({"text_channel_count": a.text_channel_count, "sacdttxt_sector_count": a.track_text_sectors});
-            (a.slot.name().to_owned(), counts)
+            (slot_name(a.slot).to_owned(), counts)
         })
         .collect();
     let report = json!({

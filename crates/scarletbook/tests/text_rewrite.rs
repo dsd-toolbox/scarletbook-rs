@@ -342,6 +342,68 @@ fn layout_unsupported() {
     assert_eq!(layout_problems(&img, title), [(t, LayoutProblem::SectorOverlap { lsn: 541 })]);
 }
 
+/// 9.4 item 6 (a) to (c), as sacd-spec#59 was answered: the TOC copies of a skipped slot
+/// count, a disc text edit's sectors are checked even when `SACDText` is missing, and an
+/// edited slot whose TOC-1 and TOC-2 share a sector is refused even when no written sector
+/// lies in the shared part.
+#[test]
+fn overlap_ranges() {
+    let t = TextContainer::Tracks(TWO);
+    let title = TextEdit::new(track(1, TrackTextItem::Title), "X");
+
+    // (c): TOC-2 at TOC-1's LSN. The copies share every sector from 540, which a track
+    // text edit does not write; its sector 541 lies in the other copy's range too (a),
+    // for each copy.
+    let mut img = Spec::simple().build();
+    put_master(&mut img, 68, &(AREA_TOC_LSN as u32).to_be_bytes());
+    let overlap = |lsn| (t, LayoutProblem::SectorOverlap { lsn });
+    assert_eq!(layout_problems(&img, title), [overlap(540), overlap(541), overlap(541)]);
+
+    // (a): a used slot, skipped (its TOC-1 at 511 has no area signature), and no
+    // `SACDText`: the disc text sectors lie in that slot's range, so item 6 refuses before
+    // item 7 would.
+    let mut img = Spec::simple().build();
+    put_master(&mut img, 72, &511u32.to_be_bytes());
+    put_master(&mut img, 86, &1u16.to_be_bytes());
+    put_master(&mut img, S, b"NOTATEXT");
+    let disc = TextEdit::new(disc_item(DiscTextItem::AlbumTitle), "X");
+    assert_eq!(
+        layout_problems(&img, disc),
+        [(TextContainer::Disc, LayoutProblem::SectorOverlap { lsn: 511 })]
+    );
+}
+
+/// 9.4 item 9 before item 10, and the order of the report list (9.10): by item index, then
+/// character index, whatever the request's order.
+#[test]
+fn unrepresentable_before_does_not_fit_in_report_order() {
+    let img = Spec::simple().build();
+    let edits = [
+        TextEdit::new(track(2, TrackTextItem::Title), "a\u{1}"),
+        TextEdit::new(track(1, TrackTextItem::Composer), "\u{1}"),
+        TextEdit::new(track(1, TrackTextItem::Title), "x".repeat(1600)),
+        TextEdit::new(disc_item(DiscTextItem::DiscTitle), "\u{2}\u{3}"),
+        TextEdit::new(disc_item(DiscTextItem::AlbumTitle), "x".repeat(2100)),
+        TextEdit::new(disc_item(DiscTextItem::AlbumArtist), "b\u{4}"),
+    ];
+    let r = refusal(&img, &edits);
+    let TextRewriteRefusal::UnrepresentableCharacter { characters, .. } = &r else { panic!("{r:?}") };
+    let got: Vec<(TextTarget, usize)> = characters.iter().map(|u| (u.target, u.index)).collect();
+    let mut want: Vec<(TextTarget, usize)> = vec![
+        (disc_item(DiscTextItem::AlbumArtist), 1),
+        (disc_item(DiscTextItem::DiscTitle), 0),
+        (disc_item(DiscTextItem::DiscTitle), 1),
+        (track(1, TrackTextItem::Composer), 0),
+        (track(2, TrackTextItem::Title), 1),
+    ];
+    // Disc items by their index in `DiscTextItem::ALL`.
+    want[..3].sort_by_key(|&(t, i)| {
+        let TextTarget::Disc(item) = t else { unreachable!() };
+        (DiscTextItem::ALL.iter().position(|&x| x == item), i)
+    });
+    assert_eq!(got, want);
+}
+
 #[test]
 fn unrepresentable_character() {
     let mut img = Spec::simple().build();

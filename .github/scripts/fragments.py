@@ -17,6 +17,10 @@ fragment to both directories; tests, corpus, fuzz targets, docs and CI need none
 does a release assembly (it changes CHANGELOG.md and removes changelog fragments). `assemble` moves the CHANGELOG.md `## [Unreleased]` entries and
 every changelog fragment under `## [VERSION] - DATE`, appends the cleanroom rows to the Log,
 and deletes the fragments.
+
+A release version is `X.Y.Z`, or a release candidate `X.Y.Z-rc.N` with N from 1 and no
+leading zero (#555); `assemble` refuses any other VERSION, and `require` recognises a
+release only by a heading and a version line of that form.
 """
 
 import re
@@ -26,6 +30,9 @@ from pathlib import Path
 
 SECTIONS = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
 ROW = re.compile(r"^\| \d{4}-\d{2}-\d{2} \| .+ \| .+ \|$")
+# A release version: X.Y.Z, or the release candidate X.Y.Z-rc.N (N >= 1, #555).
+VERSION = r"\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?"
+DATE = r"\d{4}-\d{2}-\d{2}"
 CHANGELOG_D = Path("changelog.d")
 CLEANROOM_D = Path("cleanroom.d")
 
@@ -111,12 +118,16 @@ def release_marks(base):
         ).stdout
         return [l[1:] for l in out.splitlines() if l.startswith("+") and not l.startswith("+++")]
 
-    heading = any(re.match(r"^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}$", l) for l in added_lines("CHANGELOG.md"))
-    version = any(re.match(r'^version = "\d+\.\d+\.\d+"$', l) for l in added_lines("Cargo.toml"))
+    heading = any(re.fullmatch(rf"## \[{VERSION}\] - {DATE}", l, re.ASCII) for l in added_lines("CHANGELOG.md"))
+    version = any(re.fullmatch(rf'version = "{VERSION}"', l, re.ASCII) for l in added_lines("Cargo.toml"))
     return heading and version
 
 
 def assemble(version, date):
+    if not re.fullmatch(VERSION, version, re.ASCII):
+        raise ValueError(f"VERSION must be X.Y.Z or X.Y.Z-rc.N (N from 1), not {version!r}")
+    if not re.fullmatch(DATE, date, re.ASCII):
+        raise ValueError(f"DATE must be YYYY-MM-DD, not {date!r}")
     check()
     changelog = Path("CHANGELOG.md")
     text = changelog.read_text(encoding="utf-8")

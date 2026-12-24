@@ -55,7 +55,9 @@ pub enum SbStatus {
     MasterTocTruncated = -2,
     /// Rejected: `master-toc-version-unsupported`.
     MasterTocVersionUnsupported = -3,
-    /// Rejected: `no-audio-areas`.
+    /// Rejected: `no-audio-areas`. Also when every area was skipped after an area TOC read
+    /// that failed with an I/O error (specification 1, 1.3 item 5): the message then names
+    /// the I/O error.
     NoAudioAreas = -4,
     /// Track refused: `channel-count-unsupported`.
     ChannelCountUnsupported = -5,
@@ -804,6 +806,8 @@ impl From<Error> for Failure {
             Error::RejectedAfterIo { rejection, .. } => match **rejection {
                 Error::MasterTocTruncated => SbStatus::MasterTocTruncated,
                 Error::MasterTocVersionUnsupported { .. } => SbStatus::MasterTocVersionUnsupported,
+                // Every area skipped after an area TOC read failed (specification 3, 3.2).
+                Error::NoAudioAreas => SbStatus::NoAudioAreas,
                 _ => SbStatus::NotScarletbook,
             },
             Error::ChannelCountUnsupported { .. } => SbStatus::ChannelCountUnsupported,

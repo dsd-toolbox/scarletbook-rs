@@ -460,6 +460,42 @@ fn rejection_after_an_io_error() {
     }
 }
 
+/// A read callback over `tiny_image` whose reads of its area TOC (LSN 540 to 545) fail.
+unsafe extern "C" fn failing_area_read_at(user: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i64 {
+    // SAFETY: `user` is the test's image, alive for the call; only read.
+    let bytes = unsafe { &*user.cast::<Vec<u8>>() };
+    if offset < 546 * 2048 && offset + len as u64 > 540 * 2048 {
+        return SB_READ_UNREADABLE;
+    }
+    let start = usize::try_from(offset).unwrap_or(usize::MAX).min(bytes.len());
+    let n = len.min(bytes.len() - start);
+    // SAFETY: the library passes a buffer valid for `len >= n` bytes of writes, which does
+    // not overlap the source.
+    unsafe { std::slice::from_raw_parts_mut(buf, n) }.copy_from_slice(&bytes[start..start + n]);
+    n as i64
+}
+
+/// The only area TOC cannot be read (the default TOC recovery): `no-audio-areas`, with the
+/// I/O error in the message (specification 1, 1.3 item 5; specification 3, 3.2).
+#[test]
+fn no_audio_areas_after_an_io_error() {
+    let img = tiny_image();
+    let mut disc = ptr::dangling_mut();
+    // SAFETY: `failing_area_read_at` may be called with `user` (`img`, which outlives the
+    // call) from any thread; `&mut disc` is a valid out-pointer.
+    let s = unsafe {
+        sb_disc_open_callbacks_at(
+            Some(failing_area_read_at),
+            img.len() as u64,
+            ptr::from_ref(&img).cast_mut().cast(),
+            &mut disc,
+        )
+    };
+    assert_eq!(s, SbStatus::NoAudioAreas, "{}", last_error());
+    assert!(disc.is_null());
+    assert!(last_error().contains("after a read error"), "{}", last_error());
+}
+
 /// An area read from its TOC-2 because its TOC-1 has no valid signature (specification 3,
 /// 3.2.1), on by default: the warning's code string, the slot, no track and no LSN.
 #[test]

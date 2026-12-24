@@ -222,19 +222,15 @@ fn check_case(root: &Path, out_dir: &Path, case: &Value) -> Vec<String> {
     match (case["expected"]["outcome"].as_str(), disc.plan_text_rewrite(&edits)) {
         (Some("ok"), Ok(plan)) => check_plan(case, &input, out_dir, &plan, &mut fails),
         (Some("refuse"), Err(Error::TextRewriteRefused(r))) => check_refusal(case, &r, &mut fails),
+        // An image the rewrite's reader rejects (9.4 item 1: without recovery) is refused
+        // with that rejection's code.
+        (Some("refuse"), Err(e)) if e.code().is_some() && e.code() == case["expected"]["error"].as_str() => {}
         (outcome, got) => {
             fails.push(format!("expected {outcome:?} {}, got {got:?}", case["expected"]["error"]))
         }
     }
     fails
 }
-
-/// Cases of the manifest that are not checked yet, with the change that turns each on.
-///
-/// TODO(#546 step 2): a rewrite reads without the recovery of specification 1, 1.5.3 and
-/// 3, 3.2.1 (9.4 item 1). The first case's image comes with #546's corpus update.
-const NOT_YET: [(&str, &str); 2] =
-    [("rewrite-needs-recovery", "#546 step 2"), ("rewrite-recovered-slot-is-skipped", "#546 step 2")];
 
 #[test]
 fn rewrite_corpus() {
@@ -244,9 +240,6 @@ fn rewrite_corpus() {
     assert_eq!(manifest["format_version"], 1);
     let cases = manifest["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 24, "unexpected case count");
-    for (id, _) in NOT_YET {
-        assert!(cases.iter().any(|c| c["id"] == id), "{id} is not in the manifest");
-    }
     let root = dir.join("..");
     let out =
         TempDir(std::env::temp_dir().join(format!("scarletbook-rewrite-corpus-{}", std::process::id())));
@@ -255,10 +248,6 @@ fn rewrite_corpus() {
     let mut failed = Vec::new();
     for case in cases {
         let id = case["id"].as_str().unwrap_or("?");
-        if let Some((_, by)) = NOT_YET.iter().find(|(skip, _)| *skip == id) {
-            eprintln!("SKIP {id}: checked from {by}");
-            continue;
-        }
         let fails = check_case(&root, &out.0, case);
         if !fails.is_empty() {
             eprintln!("FAIL {id}:");

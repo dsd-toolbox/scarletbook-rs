@@ -263,6 +263,30 @@ fn area_copies_differ() {
     plan(&img, &[TextEdit::new(disc_item(DiscTextItem::AlbumTitle), "X")]).unwrap();
 }
 
+/// An area only a recovering reader yields, from its TOC-2 because TOC-1 has no valid
+/// signature (specification 3, 3.2.1, the reader's default): a rewrite reads without
+/// recovery (9.4 item 1), so the slot is a skipped area and an edit that names it is
+/// refused with `text-target-invalid`; an edit of the other area is planned.
+#[test]
+fn area_toc2_recovered_is_refused() {
+    let mut img = with_toc2();
+    let toc2 = img.len() / S - 6;
+    img[AREA_TOC_LSN * S..AREA_TOC_LSN * S + 8].fill(0);
+    // A second area, in the multichannel slot (a 2-channel TOC of its own), so that the
+    // image stays readable without recovery.
+    let other = img.len() / S;
+    let toc = img[toc2 * S..(toc2 + 6) * S].to_vec();
+    img.extend_from_slice(&toc);
+    put_master(&mut img, 72, &(other as u32).to_be_bytes());
+    put_master(&mut img, 86, &6u16.to_be_bytes());
+    let disc = Disc::open(Cursor::new(img.clone())).unwrap();
+    assert_eq!(disc.toc().area(TWO).unwrap().toc_lsn, toc2 as u32);
+    let r = refusal(&img, &[TextEdit::new(area(AreaTextItem::Copyright), "X")]);
+    assert_eq!(r.code(), "text-target-invalid", "{r:?}");
+    let mch = TextEdit::new(TextTarget::Area(Slot::Multichannel, AreaTextItem::Copyright), "X");
+    plan(&img, &[mch]).unwrap();
+}
+
 #[test]
 fn target_invalid() {
     let img = Spec::simple().build();

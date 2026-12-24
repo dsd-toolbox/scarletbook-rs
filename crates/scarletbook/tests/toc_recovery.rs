@@ -509,3 +509,264 @@ fn intact_corpus_images_read_the_same() {
         assert_eq!(open_trace(Cursor::new(&img), true), open_trace(Cursor::new(&img), false), "{id}");
     }
 }
+
+// Area TOCs (specification 3, 3.2.1): TOC-2 used for a TOC-1 that is read but has no valid
+// signature, and an I/O error on an area TOC read counted as missing sectors
+// (specification 1, 1.3 item 5), both only with recovery.
+
+use common::{AREA_TOC_LSN, AREA_TOC_SECTORS};
+use scarletbook::{AreaKind, Slot};
+
+const TWO: Slot = Slot::TwoChannel;
+const MCH: Slot = Slot::Multichannel;
+
+/// The area TOC sectors at `lsn` of an image from LSN [`FIRST`] on.
+fn area_toc(img: &mut [u8], lsn: usize) -> &mut [u8] {
+    &mut img[(lsn - FIRST) * S..(lsn - FIRST + AREA_TOC_SECTORS) * S]
+}
+
+/// Writes the u32 `v` at `at` of all three master TOC copies.
+fn put_master32(img: &mut [u8], at: usize, v: u32) {
+    for lsn in [510, 520, 530] {
+        let o = (lsn - FIRST) * S + at;
+        img[o..o + 4].copy_from_slice(&v.to_be_bytes());
+    }
+}
+
+/// An image whose 2-channel slot has TOC-1 at [`AREA_TOC_LSN`] and an identical TOC-2 at
+/// the returned `.1`, and whose multichannel slot has an identical TOC-1 of its own at `.2`
+/// (no TOC-2), so that the disc keeps an area when the 2-channel one is skipped. The
+/// multichannel slot's area is 2-channel too (specification 3, 3.1 item 3).
+fn two_slots() -> (Vec<u8>, usize, usize) {
+    let mut img = plain();
+    let toc = area_toc(&mut img, AREA_TOC_LSN).to_vec();
+    let toc2 = FIRST + img.len() / S;
+    img.extend_from_slice(&toc);
+    let other = toc2 + AREA_TOC_SECTORS;
+    img.extend_from_slice(&toc);
+    put_master32(&mut img, 68, toc2 as u32);
+    put_master32(&mut img, 72, other as u32);
+    for lsn in [510, 520, 530] {
+        let o = (lsn - FIRST) * S + 86;
+        img[o..o + 2].copy_from_slice(&(AREA_TOC_SECTORS as u16).to_be_bytes());
+    }
+    (img, toc2, other)
+}
+
+/// The warnings of a slot, sorted.
+fn slot_warnings(disc: &Disc<impl Read + Seek>, slot: Slot) -> Vec<WarningCode> {
+    let mut v: Vec<WarningCode> =
+        disc.warnings().iter().filter(|w| w.slot == Some(slot)).map(|w| w.code).collect();
+    v.sort();
+    v
+}
+
+fn sorted(mut v: Vec<WarningCode>) -> Vec<WarningCode> {
+    v.sort();
+    v
+}
+
+/// Item 1 and 2: TOC-1 without a valid signature, TOC-2 with one: TOC-2 is used, read as
+/// it stands (its own kind), its LSN reported, with `area-toc2-used` and
+/// `area-toc-copies-differ` and not `area-signature-invalid`. Without recovery the area is
+/// skipped for its signature.
+#[test]
+fn toc1_bad_signature_uses_toc2() {
+    let (mut base, toc2, _) = two_slots();
+    // The 2-channel slot's TOC-2 is a multichannel TOC: the kind shows which copy is read.
+    area_toc(&mut base, toc2)[..8].copy_from_slice(b"MULCHTOC");
+    // A zeroed signature and a signature one byte off.
+    for damage in [&[0u8; 8][..], &b"TWOCHTOd"[..]] {
+        let mut plain = base.clone();
+        area_toc(&mut plain, AREA_TOC_LSN)[..8].copy_from_slice(damage);
+        for &format in formats() {
+            let img = stored(&plain, format);
+            let disc = open_in(img.clone(), format, true).unwrap_or_else(|e| panic!("{format:?}: {e}"));
+            let area = disc.toc().area(TWO).unwrap();
+            assert_eq!(
+                (area.toc_lsn, area.kind, area.tracks.len()),
+                (toc2 as u32, AreaKind::Multichannel, 2)
+            );
+            assert_eq!(
+                slot_warnings(&disc, TWO),
+                sorted(vec![WarningCode::AreaTocCopiesDiffer, WarningCode::AreaToc2Used]),
+                "{format:?}"
+            );
+            let w: Vec<&Warning> =
+                disc.warnings().iter().filter(|w| w.code == WarningCode::AreaToc2Used).collect();
+            assert_eq!((w.len(), w[0].slot, w[0].track, w[0].lsn), (1, Some(TWO), None, None));
+            assert_eq!(w[0].code.code(), "area-toc2-used");
+            assert_eq!(disc.toc().master_toc_lsn, MASTER_TOC_LSN);
+            // The share check digests the copy used.
+            assert!(disc.share(tail(img.clone(), format)).is_ok(), "{format:?}");
+            let strict = open_in(img, format, false).unwrap();
+            assert!(strict.toc().area(TWO).is_none(), "{format:?}");
+            assert_eq!(
+                slot_warnings(&strict, TWO),
+                sorted(vec![WarningCode::AreaSignatureInvalid, WarningCode::AreaTocCopiesDiffer]),
+                "{format:?}"
+            );
+        }
+    }
+}
+
+/// Only one area, recovered: the disc opens with recovery, and is rejected with
+/// `no-audio-areas` without it.
+#[test]
+fn only_area_recovered_from_toc2() {
+    let (mut img, toc2, _) = two_slots();
+    put_master32(&mut img, 72, 0);
+    area_toc(&mut img, AREA_TOC_LSN)[..8].fill(0);
+    let disc = open(img.clone(), true).unwrap();
+    assert_eq!(disc.toc().areas.len(), 1);
+    assert_eq!(disc.toc().areas[0].toc_lsn, toc2 as u32);
+    assert!(matches!(open(img, false).err().unwrap(), Error::NoAudioAreas));
+}
+
+/// Item 3: a TOC-1 with a valid signature is used whatever the later checks find (here a
+/// missing track list, a reversed audio range, a malformed `SACD_IGL`), with or without
+/// recovery: the area is skipped as before, though TOC-2 is intact.
+#[test]
+fn valid_toc1_with_later_damage_is_used() {
+    type Damage = fn(&mut [u8]);
+    let all: [(Damage, WarningCode); 3] = [
+        (|z| z[4 * S..4 * S + 8].fill(0), WarningCode::AreaTrackListMissing),
+        (|z| z[76..80].fill(0), WarningCode::AreaAudioRangeReversed),
+        (
+            |z| {
+                // TRL1 and TRL2 in sectors 2 and 3, SACD_IGL in the last sector: its 2
+                // sectors extend past the TOC.
+                let (trl1, trl2) = (z[4 * S..5 * S].to_vec(), z[5 * S..6 * S].to_vec());
+                z[2 * S..3 * S].copy_from_slice(&trl1);
+                z[3 * S..4 * S].copy_from_slice(&trl2);
+                z.copy_within(S..2 * S, 4 * S);
+                z[5 * S..6 * S].fill(0);
+                z[5 * S..5 * S + 8].copy_from_slice(b"SACD_IGL");
+            },
+            WarningCode::AreaTocMalformed,
+        ),
+    ];
+    let cases: &[(Damage, WarningCode)] = if cfg!(miri) { &all[..1] } else { &all };
+    let (base, _, _) = two_slots();
+    for &(damage, code) in cases {
+        let mut img = base.clone();
+        damage(area_toc(&mut img, AREA_TOC_LSN));
+        for recover in [true, false] {
+            let disc = open(img.clone(), recover).unwrap();
+            assert!(disc.toc().area(TWO).is_none(), "{code:?}, recovery {recover}");
+            assert_eq!(
+                slot_warnings(&disc, TWO),
+                sorted(vec![code, WarningCode::AreaTocCopiesDiffer]),
+                "recovery {recover}"
+            );
+        }
+    }
+}
+
+/// Item 4: TOC-2 not set, out of the image, or without a valid signature either: TOC-1 is
+/// skipped for its signature as without recovery.
+#[test]
+fn toc2_unset_unreadable_or_invalid() {
+    let (base, toc2, _) = two_slots();
+    let mut unset = base.clone();
+    put_master32(&mut unset, 68, 0);
+    let mut past_end = base.clone();
+    put_master32(&mut past_end, 68, 0x7FFF_0000);
+    let mut invalid = base;
+    area_toc(&mut invalid, toc2)[..8].copy_from_slice(b"TWOCHTOX");
+    let s = WarningCode::AreaSignatureInvalid;
+    let cases = [
+        (unset, vec![s]),
+        (past_end, vec![s, WarningCode::AreaToc2Unreadable]),
+        (invalid, vec![s, WarningCode::AreaTocCopiesDiffer]),
+    ];
+    for (mut img, want) in cases {
+        area_toc(&mut img, AREA_TOC_LSN)[..8].fill(0);
+        for recover in [true, false] {
+            let disc = open(img.clone(), recover).unwrap();
+            assert!(disc.toc().area(TWO).is_none());
+            assert_eq!(slot_warnings(&disc, TWO), sorted(want.clone()), "recovery {recover}");
+            assert!(disc.warnings().iter().all(|w| w.code != WarningCode::AreaToc2Used));
+        }
+    }
+}
+
+/// Opens `img` with the area TOC sectors at each LSN of `lsns` failing with an I/O error.
+fn open_failing(img: &[u8], lsns: &[usize], recover: bool) -> Result<Disc<Failing>, Error> {
+    let bad = lsns.iter().map(|&l| ((l * S) as u64, ((l + AREA_TOC_SECTORS) * S) as u64)).collect();
+    let reader = Failing { inner: tail(img.to_vec(), SectorFormat::Plain), bad };
+    Disc::options().with_toc_recovery(recover).open(reader)
+}
+
+/// An I/O error on TOC-1 with a good TOC-2: TOC-2 is used, with `area-toc1-unreadable`
+/// (3.2 item 4, not 3.2.1).
+#[test]
+fn io_error_on_toc1_uses_toc2() {
+    let (img, toc2, _) = two_slots();
+    let disc = open_failing(&img, &[AREA_TOC_LSN], true).unwrap();
+    assert_eq!(disc.toc().area(TWO).unwrap().toc_lsn, toc2 as u32);
+    assert_eq!(slot_warnings(&disc, TWO), [WarningCode::AreaToc1Unreadable]);
+    assert!(matches!(open_failing(&img, &[AREA_TOC_LSN], false).err().unwrap(), Error::Io(_)));
+}
+
+/// An I/O error on TOC-2 with a TOC-1 without a valid signature: TOC-2 cannot be read
+/// (3.2.1 item 4), so the area is skipped, with `area-signature-invalid` and
+/// `area-toc2-unreadable`.
+#[test]
+fn io_error_on_toc2_skips_a_bad_toc1() {
+    let (mut img, toc2, _) = two_slots();
+    area_toc(&mut img, AREA_TOC_LSN)[..8].fill(0);
+    let disc = open_failing(&img, &[toc2], true).unwrap();
+    assert!(disc.toc().area(TWO).is_none());
+    assert!(disc.toc().area(MCH).is_some());
+    assert_eq!(
+        slot_warnings(&disc, TWO),
+        sorted(vec![WarningCode::AreaSignatureInvalid, WarningCode::AreaToc2Unreadable])
+    );
+    assert!(matches!(open_failing(&img, &[toc2], false).err().unwrap(), Error::Io(_)));
+}
+
+/// I/O errors on every area TOC read: the image is rejected with `no-audio-areas` and the
+/// I/O error ([`Error::RejectedAfterIo`]), so that a caller can tell a failure that may be
+/// temporary from a damaged image (specification 1, 1.3 item 5). Without recovery: the I/O
+/// error at once.
+#[test]
+fn io_errors_on_every_area_give_the_io_error() {
+    use std::error::Error as _;
+    let after_io = |e: &Error| {
+        e.code() == Some("no-audio-areas")
+            && matches!(e, Error::RejectedAfterIo { rejection, .. } if matches!(**rejection, Error::NoAudioAreas))
+            && e.source().is_some_and(|s| s.to_string() == "injected failure")
+    };
+    let (img, toc2, other) = two_slots();
+    let lsns = [AREA_TOC_LSN, toc2, other];
+    let e = open_failing(&img, &lsns, true).err().unwrap();
+    assert!(after_io(&e), "{e:?}");
+    assert_eq!(e.class(), scarletbook::ErrorClass::Rejected);
+    let e = open_failing(&img, &lsns, false).err().unwrap();
+    assert!(matches!(&e, Error::Io(io) if io.to_string() == "injected failure"), "{e:?}");
+    // Every area skipped, one of them after an I/O error: still with the I/O error.
+    let mut one = img.clone();
+    area_toc(&mut one, AREA_TOC_LSN)[..8].fill(0);
+    area_toc(&mut one, toc2)[..8].fill(0);
+    let e = open_failing(&one, &[other], true).err().unwrap();
+    assert!(after_io(&e), "{e:?}");
+    // No I/O error: no-audio-areas alone.
+    area_toc(&mut one, other)[..8].fill(0);
+    assert!(matches!(open_failing(&one, &[], true).err().unwrap(), Error::NoAudioAreas));
+}
+
+/// An intact disc with a TOC-2 is read with exactly the same reads with recovery as
+/// without (#546): TOC-1 and TOC-2 of each slot are read once either way.
+#[test]
+fn intact_disc_with_toc2_reads_the_same() {
+    let (img, _, _) = two_slots();
+    for &format in formats() {
+        let img = stored(&img, format);
+        let on = open_trace(tail(img.clone(), format), true);
+        assert_eq!(on, open_trace(tail(img, format), false), "{format:?}");
+        // TOC-1 and TOC-2 of the 2-channel slot, TOC-1 of the multichannel slot.
+        let six = AREA_TOC_SECTORS as u64 * format.stored_size();
+        assert_eq!(on.iter().filter(|&&(seek, n)| !seek && n == six).count(), 3, "{format:?}: {on:?}");
+    }
+}

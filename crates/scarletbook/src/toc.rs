@@ -25,7 +25,7 @@
 //! [`Image`] and the [`seek`](crate::seek) module take and report sectors as
 //! `u64`. `u64::from` converts one to the other.
 
-use std::io::{Read, Seek};
+use std::io::{self, Read, Seek};
 
 use crate::error::{Error, Slot, Warning, WarningCode};
 use crate::image::{Image, MASTER_TOC_COPIES, MASTER_TOC_LSN, ReadOutcome, SECTOR_SIZE, SectorFormat};
@@ -760,6 +760,9 @@ fn genres(b: &[u8], at: usize) -> [Genre; 4] {
 struct Warnings {
     list: Vec<Warning>,
     log: Log,
+    /// The first I/O error of an area TOC read that a recovering reader counted as missing
+    /// sectors (specification 1, 1.3 item 5): returned if the image is then rejected.
+    io: Option<io::Error>,
 }
 
 impl Warnings {
@@ -784,7 +787,7 @@ pub(crate) fn read_toc<R: Read + Seek>(
         img.sector_count(),
         img.len()
     );
-    let mut warnings = Warnings { list: Vec::new(), log };
+    let mut warnings = Warnings { list: Vec::new(), log, io: None };
     let (master, master_digest, master_toc_lsn) = read_master(img, recover, &mut warnings)?;
     let mut areas = Vec::new();
     let mut area_digests = Vec::new();
@@ -795,7 +798,7 @@ pub(crate) fn read_toc<R: Read + Seek>(
             sb_log!(&warnings.log, Info, "area {slot}: slot unused");
             continue;
         }
-        if let Some((area, digest, timecodes)) = read_area(img, slot, ptr, &mut warnings)? {
+        if let Some((area, digest, timecodes)) = read_area(img, slot, ptr, recover, &mut warnings)? {
             area_digests.push(digest);
             stored.track_timecodes.push((slot, timecodes));
             sb_log!(
@@ -818,7 +821,12 @@ pub(crate) fn read_toc<R: Read + Seek>(
     }
     if areas.is_empty() {
         sb_log!(&warnings.log, Info, "rejected: no audio areas");
-        return Err(Error::NoAudioAreas);
+        // An I/O error led there: the caller sees it with no-audio-areas, as it can be
+        // temporary (specification 1, 1.3 item 5).
+        return Err(match warnings.io.take() {
+            Some(io) => Error::RejectedAfterIo { rejection: Box::new(Error::NoAudioAreas), io },
+            None => Error::NoAudioAreas,
+        });
     }
     sb_log!(&warnings.log, Info, "TOC read: {} areas, {} warnings", areas.len(), warnings.list.len());
     let digests = TocDigests { master: master_digest, areas: area_digests };
@@ -1100,6 +1108,30 @@ fn read_copy<R: Read + Seek>(img: &mut Image<R>, lsn: u32, sectors: u16) -> Resu
     })
 }
 
+/// One copy of an area TOC (specification 3, 3.2 items 2 and 3), `None` if it cannot be
+/// read. A read that fails with an I/O error is [`Error::Io`] at once, except with
+/// recovery (`recover`), for which it is a read of missing sectors (specification 1, 1.3
+/// item 5): the error is kept in `warnings` for a rejection of the image.
+fn read_area_copy<R: Read + Seek>(
+    img: &mut Image<R>,
+    lsn: u32,
+    sectors: u16,
+    recover: bool,
+    warnings: &mut Warnings,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut buf = vec![0u8; usize::from(sectors) * SECTOR_SIZE];
+    match img.read_into(u64::from(lsn), &mut buf) {
+        Ok(ReadOutcome::Ok) => Ok(Some(buf)),
+        Ok(ReadOutcome::OutOfRange) => Ok(None),
+        Err(e) if recover => {
+            sb_log!(&warnings.log, Info, "area TOC at LSN {lsn}: read failed, counted as unreadable: {e}");
+            warnings.io.get_or_insert(e);
+            Ok(None)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Positions recorded by the sub-structure walk (specification 3, 3.7.0).
 #[derive(Default)]
 pub(crate) struct Chain {
@@ -1146,6 +1178,7 @@ fn read_area<R: Read + Seek>(
     img: &mut Image<R>,
     slot: Slot,
     ptr: AreaPointer,
+    recover: bool,
     warnings: &mut Warnings,
 ) -> Result<Option<(Area, u64, Vec<TrackTimecodes>)>, Error> {
     let skip = |warnings: &mut Warnings, code| {
@@ -1163,12 +1196,12 @@ fn read_area<R: Read + Seek>(
         ptr.toc1_lsn,
         ptr.toc2_lsn
     );
-    let toc1 = read_copy(img, ptr.toc1_lsn, t)?;
+    let toc1 = read_area_copy(img, ptr.toc1_lsn, t, recover, warnings)?;
     if toc1.is_none() {
         warnings.push(Warning::area(WarningCode::AreaToc1Unreadable, slot));
     }
     let toc2 = if ptr.toc2_lsn != 0 {
-        let c = read_copy(img, ptr.toc2_lsn, t)?;
+        let c = read_area_copy(img, ptr.toc2_lsn, t, recover, warnings)?;
         if c.is_none() {
             warnings.push(Warning::area(WarningCode::AreaToc2Unreadable, slot));
         }
@@ -1177,6 +1210,23 @@ fn read_area<R: Read + Seek>(
         None
     };
     let (z, toc_lsn) = match (toc1, toc2) {
+        // 3.2.1 (a recovering reader): TOC-1 was read without a valid signature and TOC-2
+        // was read with one, so TOC-2 is used. Only the signature decides (item 3); a TOC-2
+        // that is not set, cannot be read or is invalid too leaves TOC-1 to 3.3 (item 4).
+        // TOC-2 differs from TOC-1 here, at least in its signature: 3.2 item 4 reports that.
+        (Some(a), Some(b)) if recover && area_kind(&a).is_none() && area_kind(&b).is_some() => {
+            warnings.push(Warning::area(WarningCode::AreaTocCopiesDiffer, slot));
+            // Item 2: area-signature-invalid is not reported, the area is not skipped for it.
+            warnings.push(Warning::area(WarningCode::AreaToc2Used, slot));
+            sb_log!(
+                img.log(),
+                Info,
+                "area {slot}: TOC-2 at LSN {} used (TOC-1 at LSN {} has no valid signature)",
+                ptr.toc2_lsn,
+                ptr.toc1_lsn
+            );
+            (b, ptr.toc2_lsn)
+        }
         (Some(a), b) => {
             let other = match b {
                 Some(b) if b != a => {
@@ -1198,10 +1248,8 @@ fn read_area<R: Read + Seek>(
     };
     let e = z.len();
 
-    let kind = match sub(&z, 0, 8) {
-        b"TWOCHTOC" => AreaKind::TwoChannel,
-        b"MULCHTOC" => AreaKind::Multichannel,
-        _ => return skip(warnings, WarningCode::AreaSignatureInvalid),
+    let Some(kind) = area_kind(&z) else {
+        return skip(warnings, WarningCode::AreaSignatureInvalid);
     };
     let chain = walk(&z);
     let (Some(trl1), Some(trl2)) = (chain.trl1, chain.trl2) else {
@@ -1307,6 +1355,16 @@ fn read_area<R: Read + Seek>(
         tracks,
     };
     Ok(Some((area, toc_digest(&z), timecodes)))
+}
+
+/// The kind an area TOC's signature gives, `None` if it is neither `TWOCHTOC` nor
+/// `MULCHTOC` (specification 3, 3.3 item 1).
+fn area_kind(z: &[u8]) -> Option<AreaKind> {
+    match sub(z, 0, 8) {
+        b"TWOCHTOC" => Some(AreaKind::TwoChannel),
+        b"MULCHTOC" => Some(AreaKind::Multichannel),
+        _ => None,
+    }
 }
 
 /// Parses one track's text (specification 3, 3.8.1).

@@ -11,6 +11,10 @@ from 0.5.8).
 
 ## [Unreleased]
 
+## [1.5.1-rc.1] - 2026-12-24
+
+Release candidate to test the release tooling (#555); no library change. It exercises the release-candidate path of the release workflow (#558, #559, #560) end to end: a GitHub pre-release with every asset and attestation, and the crates on crates.io as pre-releases. Cargo never selects it for a requirement such as `"1.5"` or `"=1.5.0"`. `main` goes back to 1.5.0 after it.
+
 ## [1.5.0] - 2026-12-24
 
 **1.5.0 is a minor release with two new features: rewriting a disc's descriptive text in place (#526, specification 9), and reading a disc whose master TOC or area TOC is damaged from their copies (#546), which is on by default. For images whose TOC sectors can't be read, an open now fails differently: see "Unreadable TOC sectors" below.** Rust code that builds against 1.4.0 builds against 1.5.0. The C ABI is unchanged (`SB_ABI_VERSION` 2); C programs get the recovery and its two warning codes without a change.

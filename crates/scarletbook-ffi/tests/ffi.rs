@@ -460,6 +460,38 @@ fn rejection_after_an_io_error() {
     }
 }
 
+/// An area read from its TOC-2 because its TOC-1 has no valid signature (specification 3,
+/// 3.2.1), on by default: the warning's code string, the slot, no track and no LSN.
+#[test]
+fn area_toc2_used_warning() {
+    let s = 2048;
+    let mut img = tiny_image();
+    let toc2 = img.len() / s;
+    let toc = img[540 * s..546 * s].to_vec();
+    img.extend_from_slice(&toc);
+    img[510 * s + 68..510 * s + 72].copy_from_slice(&(toc2 as u32).to_be_bytes());
+    img[540 * s..540 * s + 8].fill(0);
+    let disc = open(&img).unwrap();
+    let (_, i) = info(disc);
+    let mut got = Vec::new();
+    for idx in 0..i.warning_count {
+        let mut w = SbWarning { code: ptr::null(), slot: 0, track: 0, lsn: 0 };
+        // SAFETY: `disc` is a live handle; `&mut w` is a valid out-pointer.
+        assert_eq!(unsafe { sb_disc_warning(disc, idx, &mut w) }, SbStatus::Ok);
+        // SAFETY: `w.code` is a static NUL-terminated string.
+        let code = unsafe { CStr::from_ptr(w.code) }.to_str().unwrap().to_owned();
+        got.push((code, w.slot, w.track, w.lsn));
+    }
+    // Its own code string, not the fallback "unknown".
+    assert!(got.iter().all(|w| w.0 != "unknown"), "{got:?}");
+    let two = SbSlot::TwoChannel as i32;
+    let used: Vec<_> = got.iter().filter(|w| w.0 == "area-toc2-used").collect();
+    assert_eq!(used, [&("area-toc2-used".to_owned(), two, 0, -1)], "{got:?}");
+    assert!(got.contains(&("area-toc-copies-differ".to_owned(), two, 0, -1)), "{got:?}");
+    assert!(got.iter().all(|w| w.0 != "area-signature-invalid"), "{got:?}");
+    free(disc);
+}
+
 fn layout(disc: *const SbDisc, slot: u32) -> (SbStatus, u32) {
     let mut l = 99;
     // SAFETY: `disc` is NULL or a live handle; `&mut l` is a valid out-pointer.

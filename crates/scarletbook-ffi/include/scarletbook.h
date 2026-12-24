@@ -1823,7 +1823,9 @@ typedef struct SbWarning {
    */
   uint32_t track;
   /*
-   The diagnostic code of specification 7 (a static string).
+   The diagnostic code of specification 7 (a static string). The TOC recovery that
+   is on by default adds `master-toc-copy-used` (with `lsn`) and `area-toc2-used`
+   (with `slot`, `lsn` -1 and `track` 0).
    */
   const char *code;
 } SbWarning;

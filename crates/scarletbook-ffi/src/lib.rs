@@ -362,7 +362,9 @@ pub struct SbWarning {
     pub slot: i32,
     /// Track number, or 0 if the warning concerns no track.
     pub track: u32,
-    /// The diagnostic code of specification 7 (a static string).
+    /// The diagnostic code of specification 7 (a static string). The TOC recovery that
+    /// is on by default adds `master-toc-copy-used` (with `lsn`) and `area-toc2-used`
+    /// (with `slot`, `lsn` -1 and `track` 0).
     pub code: *const c_char,
 }
 
@@ -2618,6 +2620,7 @@ fn warning_code(code: WarningCode) -> &'static CStr {
         WarningCode::MasterTocCopiesDiffer => c"master-toc-copies-differ",
         WarningCode::SampleFrequencyUnknown => c"sample-frequency-unknown",
         WarningCode::MasterTocCopyUsed => c"master-toc-copy-used",
+        WarningCode::AreaToc2Used => c"area-toc2-used",
         _ => c"unknown",
     }
 }

@@ -36,7 +36,7 @@ Both examples read a small synthetic image from this repository's conformance co
 [`full-text.iso`](https://github.com/dsd-toolbox/scarletbook-rs/blob/v1.5.0/corpus/images/full-text.iso)
 (1.1 MB, CC0-1.0, [corpus/LICENSE](corpus/LICENSE)): a stereo area with three tracks of one or two
 frames each, and every text field filled in. It holds generated test signals, no real audio.
-Every command below was run against v1.5.0 on 2026-12-23.
+Every command below was run against v1.5.0 on 2026-12-24.
 
 ### Rust
 

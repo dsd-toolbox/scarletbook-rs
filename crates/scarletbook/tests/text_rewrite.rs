@@ -173,6 +173,33 @@ fn master_copies_differ() {
     );
 }
 
+/// A master TOC that only recovery reads (specification 1, 1.5.3, the reader's default) is
+/// refused with the error of a reader that does not recover: specification 9, 9.4 item 1
+/// reads the image without recovery (1.5.3 item 7).
+#[test]
+fn master_copy_recovered_is_refused() {
+    let edit = [TextEdit::new(area(AreaTextItem::Copyright), "X")];
+    // A zeroed signature, and a version major number of 99 (not under Miri: the same path),
+    // at LSN 510.
+    let cases: &[(usize, u8, &str)] = if cfg!(miri) {
+        &[(0, 0, "not-scarletbook")]
+    } else {
+        &[(0, 0, "not-scarletbook"), (8, 99, "master-toc-version-unsupported")]
+    };
+    for &(at, byte, code) in cases {
+        let mut img = Spec::simple().build();
+        if at == 0 {
+            img[510 * S..510 * S + 8].fill(byte);
+        } else {
+            img[510 * S + at] = byte;
+        }
+        let mut disc = Disc::open(Cursor::new(img)).unwrap();
+        assert_eq!(disc.toc().master_toc_lsn, 520);
+        let e = disc.plan_text_rewrite(&edit).unwrap_err();
+        assert_eq!((e.code(), e.class()), (Some(code), ErrorClass::Rejected), "{e:?}");
+    }
+}
+
 /// A reader whose bytes `[bad.0, bad.1)` can't be read.
 struct Unreadable {
     inner: Cursor<Vec<u8>>,
@@ -234,6 +261,30 @@ fn area_copies_differ() {
     assert_eq!(names, ["2ch:toc1", "2ch:toc2"]);
     // Only the areas edited are compared (9.4 item 5).
     plan(&img, &[TextEdit::new(disc_item(DiscTextItem::AlbumTitle), "X")]).unwrap();
+}
+
+/// An area only a recovering reader yields, from its TOC-2 because TOC-1 has no valid
+/// signature (specification 3, 3.2.1, the reader's default): a rewrite reads without
+/// recovery (9.4 item 1), so the slot is a skipped area and an edit that names it is
+/// refused with `text-target-invalid`; an edit of the other area is planned.
+#[test]
+fn area_toc2_recovered_is_refused() {
+    let mut img = with_toc2();
+    let toc2 = img.len() / S - 6;
+    img[AREA_TOC_LSN * S..AREA_TOC_LSN * S + 8].fill(0);
+    // A second area, in the multichannel slot (a 2-channel TOC of its own), so that the
+    // image stays readable without recovery.
+    let other = img.len() / S;
+    let toc = img[toc2 * S..(toc2 + 6) * S].to_vec();
+    img.extend_from_slice(&toc);
+    put_master(&mut img, 72, &(other as u32).to_be_bytes());
+    put_master(&mut img, 86, &6u16.to_be_bytes());
+    let disc = Disc::open(Cursor::new(img.clone())).unwrap();
+    assert_eq!(disc.toc().area(TWO).unwrap().toc_lsn, toc2 as u32);
+    let r = refusal(&img, &[TextEdit::new(area(AreaTextItem::Copyright), "X")]);
+    assert_eq!(r.code(), "text-target-invalid", "{r:?}");
+    let mch = TextEdit::new(TextTarget::Area(Slot::Multichannel, AreaTextItem::Copyright), "X");
+    plan(&img, &[mch]).unwrap();
 }
 
 #[test]
@@ -340,6 +391,68 @@ fn layout_unsupported() {
     let mut img = Spec::simple().build();
     img[AREA_TOC_LSN * S + 72..AREA_TOC_LSN * S + 76].copy_from_slice(&541u32.to_be_bytes());
     assert_eq!(layout_problems(&img, title), [(t, LayoutProblem::SectorOverlap { lsn: 541 })]);
+}
+
+/// 9.4 item 6 (a) to (c), as sacd-spec#59 was answered: the TOC copies of a skipped slot
+/// count, a disc text edit's sectors are checked even when `SACDText` is missing, and an
+/// edited slot whose TOC-1 and TOC-2 share a sector is refused even when no written sector
+/// lies in the shared part.
+#[test]
+fn overlap_ranges() {
+    let t = TextContainer::Tracks(TWO);
+    let title = TextEdit::new(track(1, TrackTextItem::Title), "X");
+
+    // (c): TOC-2 at TOC-1's LSN. The copies share every sector from 540, which a track
+    // text edit does not write; its sector 541 lies in the other copy's range too (a),
+    // for each copy.
+    let mut img = Spec::simple().build();
+    put_master(&mut img, 68, &(AREA_TOC_LSN as u32).to_be_bytes());
+    let overlap = |lsn| (t, LayoutProblem::SectorOverlap { lsn });
+    assert_eq!(layout_problems(&img, title), [overlap(540), overlap(541), overlap(541)]);
+
+    // (a): a used slot, skipped (its TOC-1 at 511 has no area signature), and no
+    // `SACDText`: the disc text sectors lie in that slot's range, so item 6 refuses before
+    // item 7 would.
+    let mut img = Spec::simple().build();
+    put_master(&mut img, 72, &511u32.to_be_bytes());
+    put_master(&mut img, 86, &1u16.to_be_bytes());
+    put_master(&mut img, S, b"NOTATEXT");
+    let disc = TextEdit::new(disc_item(DiscTextItem::AlbumTitle), "X");
+    assert_eq!(
+        layout_problems(&img, disc),
+        [(TextContainer::Disc, LayoutProblem::SectorOverlap { lsn: 511 })]
+    );
+}
+
+/// 9.4 item 9 before item 10, and the order of the report list (9.10): by item index, then
+/// character index, whatever the request's order.
+#[test]
+fn unrepresentable_before_does_not_fit_in_report_order() {
+    let img = Spec::simple().build();
+    let edits = [
+        TextEdit::new(track(2, TrackTextItem::Title), "a\u{1}"),
+        TextEdit::new(track(1, TrackTextItem::Composer), "\u{1}"),
+        TextEdit::new(track(1, TrackTextItem::Title), "x".repeat(1600)),
+        TextEdit::new(disc_item(DiscTextItem::DiscTitle), "\u{2}\u{3}"),
+        TextEdit::new(disc_item(DiscTextItem::AlbumTitle), "x".repeat(2100)),
+        TextEdit::new(disc_item(DiscTextItem::AlbumArtist), "b\u{4}"),
+    ];
+    let r = refusal(&img, &edits);
+    let TextRewriteRefusal::UnrepresentableCharacter { characters, .. } = &r else { panic!("{r:?}") };
+    let got: Vec<(TextTarget, usize)> = characters.iter().map(|u| (u.target, u.index)).collect();
+    let mut want: Vec<(TextTarget, usize)> = vec![
+        (disc_item(DiscTextItem::AlbumArtist), 1),
+        (disc_item(DiscTextItem::DiscTitle), 0),
+        (disc_item(DiscTextItem::DiscTitle), 1),
+        (track(1, TrackTextItem::Composer), 0),
+        (track(2, TrackTextItem::Title), 1),
+    ];
+    // Disc items by their index in `DiscTextItem::ALL`.
+    want[..3].sort_by_key(|&(t, i)| {
+        let TextTarget::Disc(item) = t else { unreachable!() };
+        (DiscTextItem::ALL.iter().position(|&x| x == item), i)
+    });
+    assert_eq!(got, want);
 }
 
 #[test]

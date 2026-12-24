@@ -46,13 +46,18 @@ pub enum SbStatus {
     End = 1,
     /// The requested string is absent.
     Absent = 2,
-    /// Rejected: `not-scarletbook`.
+    /// Rejected: `not-scarletbook`. Also after a read that failed with an I/O error while no
+    /// signature was found (specification 1, 1.3 item 5): the message then names the I/O
+    /// error.
     NotScarletbook = -1,
-    /// Rejected: `master-toc-truncated`.
+    /// Rejected: `master-toc-truncated`. Also after a read of the master TOC that failed
+    /// with an I/O error (specification 1, 1.3 item 5): the message then names the I/O error.
     MasterTocTruncated = -2,
     /// Rejected: `master-toc-version-unsupported`.
     MasterTocVersionUnsupported = -3,
-    /// Rejected: `no-audio-areas`.
+    /// Rejected: `no-audio-areas`. Also when every area was skipped after an area TOC read
+    /// that failed with an I/O error (specification 1, 1.3 item 5): the message then names
+    /// the I/O error.
     NoAudioAreas = -4,
     /// Track refused: `channel-count-unsupported`.
     ChannelCountUnsupported = -5,
@@ -351,13 +356,17 @@ pub struct SbTrackInfo {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct SbWarning {
-    /// The LSN the warning concerns (`audio-sector-malformed`), or -1.
+    /// The LSN the warning concerns, or -1: the malformed sector of
+    /// `audio-sector-malformed`, the master TOC copy used (520 or 530) of
+    /// `master-toc-copy-used`.
     pub lsn: i64,
     /// `SbSlot`, or -1 if the warning concerns no area.
     pub slot: i32,
     /// Track number, or 0 if the warning concerns no track.
     pub track: u32,
-    /// The diagnostic code of specification 7 (a static string).
+    /// The diagnostic code of specification 7 (a static string). The TOC recovery that
+    /// is on by default adds `master-toc-copy-used` (with `lsn`) and `area-toc2-used`
+    /// (with `slot`, `lsn` -1 and `track` 0).
     pub code: *const c_char,
 }
 
@@ -793,6 +802,14 @@ impl From<Error> for Failure {
             Error::MasterTocTruncated => SbStatus::MasterTocTruncated,
             Error::MasterTocVersionUnsupported { .. } => SbStatus::MasterTocVersionUnsupported,
             Error::NoAudioAreas => SbStatus::NoAudioAreas,
+            // The rejection's status; the message (Display) names the I/O error as well.
+            Error::RejectedAfterIo { rejection, .. } => match **rejection {
+                Error::MasterTocTruncated => SbStatus::MasterTocTruncated,
+                Error::MasterTocVersionUnsupported { .. } => SbStatus::MasterTocVersionUnsupported,
+                // Every area skipped after an area TOC read failed (specification 3, 3.2).
+                Error::NoAudioAreas => SbStatus::NoAudioAreas,
+                _ => SbStatus::NotScarletbook,
+            },
             Error::ChannelCountUnsupported { .. } => SbStatus::ChannelCountUnsupported,
             Error::TrackEmpty => SbStatus::TrackEmpty,
             Error::TrackExceedsCapacity { .. } => SbStatus::TrackExceedsCapacity,
@@ -2606,6 +2623,8 @@ fn warning_code(code: WarningCode) -> &'static CStr {
         WarningCode::AudioSectorMalformed => c"audio-sector-malformed",
         WarningCode::MasterTocCopiesDiffer => c"master-toc-copies-differ",
         WarningCode::SampleFrequencyUnknown => c"sample-frequency-unknown",
+        WarningCode::MasterTocCopyUsed => c"master-toc-copy-used",
+        WarningCode::AreaToc2Used => c"area-toc2-used",
         _ => c"unknown",
     }
 }

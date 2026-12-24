@@ -560,8 +560,8 @@ pub struct Expected {
 }
 
 /// The outcome `edits` must have on `img`: a model of 9.1 item 4, 9.2, 9.4, 9.5, 9.6 and
-/// 9.7 for these images, checked in the order of 9.4, then characters, then fit (as the
-/// library reads the order that 9.6 and 9.7.4 leave open, sacd-spec#59).
+/// 9.7 for these images, checked in the order of 9.4: characters (item 9), then fit (item
+/// 10).
 pub fn expected(img: &Image, edits: &[TextEdit]) -> Expected {
     let refuse = |code| Expected { code: Some(code), needed: BTreeMap::new() };
     expected_inner(img, edits).unwrap_or_else(refuse)

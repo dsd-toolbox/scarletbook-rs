@@ -229,7 +229,8 @@ codecov.io and api.scorecard.dev; each URL was checked to return an SVG.
 | sacd-spec `spec/00` to `spec/05`, `spec/07`, `spec/charsets/` | the implementation |
 | sacd-spec `spec/06-ps3-protocol.md` | not read (the network protocol is out of scope) |
 | sacd-spec `corpus/README.md`, `corpus/manifest.json`, `corpus/images/` | conformance tests |
-| sacd-spec `spec/09-text-rewrite.md` and `corpus/rewrite-manifest.json` (at `cb74526`) | planning a text rewrite (#526) and its conformance test |
+| sacd-spec `spec/09-text-rewrite.md` and `corpus/rewrite-manifest.json` (at `57ee114`) | planning a text rewrite (#526) and its conformance test |
+| sacd-spec `corpus/recovery-manifest.json` (at `fb1d4e6`) | the conformance test of TOC recovery (#546) |
 | sacd-spec `README.md`, `PROVENANCE.md`, `LICENSE` | process and licensing |
 | sacd-spec `benchmarks/README.md` (at `07adda2`) | read when the specification was updated; informative, not used by the code |
 | Rust standard library documentation (from memory of its API) | the implementation |
@@ -589,6 +590,58 @@ entries and benchmark wording, which this work did not need, and 8.2.7's chain-b
 sections 1, 2 and 3 that it cites, and checks itself against every case of the new manifest.
 Two questions it leaves open were filed as sacd-spec#59.
 
+**Update to `fb1d4e6`** ("Merge pull request #62", for issue #546). It adds optional recovery
+from an unusable TOC copy: specification 1, 1.5.3 (a recovering reader uses the master TOC
+copy at LSN 520, else 530, when LSN 510 to 519 cannot be used: one read of 10 sectors,
+`SACDMTOC`, a version major number of 0 or 1; detection at LSN 520 and 530 when no format
+matches at 510; the warning `master-toc-copy-used` with the copy's LSN, instead of
+`master-toc-copies-differ`; no usable copy gives the error of LSN 510), with matching
+sentences in 1.5.1 item 2, specification 3, 3.2 item 6 and the new 3.2.1 (TOC-2 used for a
+TOC-1 without a valid signature, warning `area-toc2-used`), and specification 7, 7.2, 7.3
+and 7.7.3. The corpus gains `recovery-manifest.json` (7 cases) and 6 images
+(`recovery-master-2064.iso`, `recovery-master-copy-2.iso`, `recovery-master-copy-3.iso`,
+`recovery-master-first-usable.iso`, `recovery-master-none.iso`,
+`recovery-master-version.iso`), and `corpus/README.md` a section on the recovery manifest.
+All of them were copied unchanged into this repository's `corpus/`, the README included;
+`corpus/LICENSE`, `corpus/manifest.json`, `corpus/rewrite-manifest.json` and the other
+images are unchanged, as are the charset tables. The range `cb74526..fb1d4e6` also brings a
+CodeQL workflow, the sacd-spec README's corpus size and a `PROVENANCE.md` entry, which this
+work did not need. The first step of #546 implements 1.5.3 items 1 to 5 and 7 for the master
+TOC; 3.2.1 is the second step.
+
+**Update to `a169594`** (2026-12-24; "Merge pull request #64", answer to sacd-spec#63, for
+issue #546). Specification 1 gains 1.3 item 5 (a read that fails with an I/O error is a read
+that does not succeed and is treated as one of missing sectors, in detection, the master TOC,
+the copy comparison, recovery and the area TOCs; a reader that rejects an image after such a
+read must let its caller see the I/O error, and a reader that does not recover may return the
+first I/O error), and 1.4 item 1 and 1.5.3 items 1 and 5 say the same for detection and
+recovery; its `corpus/README.md` gains a paragraph on testing I/O errors with a reader that
+makes chosen reads of `full-text` fail. The first step of #546 is checked against `57ee114`
+(below), which contains `a169594`: besides 1.3 item 5 and 1.5.3 items 1 and 5, it uses 1.5.3
+item 7 and specification 9, 9.4 item 1 (a rewrite reads without recovery). `corpus/README.md`
+is that of `57ee114`; the reader manifests and images are unchanged
+(`git diff --stat fb1d4e6 57ee114 -- corpus/manifest.json corpus/recovery-manifest.json` is
+empty).
+
+**Update to `57ee114`** ("Merge pull request #65", answers to sacd-spec#59 and #60, for
+issue #526). Specification 9 now orders the encoding refusal (9.4 item 9) before the size
+refusal (item 10), lists the ranges of the overlap check (item 6 (a) to (c)), names every
+failing copy in a refusal (items 4 and 5), reports the channel counts of every edited slot
+(9.8 item 3), writes every copy of every edited container (9.9 item 2), and gives the names
+and order of the report lists (9.10). Its verify (9.9 item 5) compares the master TOC copies,
+and TOC-1 with TOC-2 only for an edited slot; every other sector must be what it was in the
+input, and an unedited area whose copies differ is no reason to refuse. A rewrite reads
+without the recovery of 1.5.3 and 3.2.1 (9.4 item 1, and specification 1, 1.5.3 item 7).
+The corpus gains seven rewrite cases (24 in all) and three images
+(`rewrite-master-copies-both-differ.iso`, `rewrite-overlap-skipped-slot.iso`,
+`rewrite-overlap-toc2-is-toc1.iso`); `rewrite-manifest.json`, the three images and
+`corpus/README.md` were copied unchanged into this repository's `corpus/` (the README also
+brings `a169594`'s wording on failed reads). Two cases use recovery images and readings that
+come with #546; until then the conformance test skips them, and the four cases that answer
+sacd-spec#59 until the code is checked against that answer. `PROVENANCE.md` and
+specification 1 changed too; the charset tables and the other corpus files did not
+(`git diff --stat a169594 57ee114`).
+
 ## Specification issues filed
 
 | Issue | Gap | Resolution | scarletbook-rs |
@@ -603,8 +656,9 @@ Two questions it leaves open were filed as sacd-spec#59.
 | [dsd-toolbox/sacd-spec#35](https://github.com/dsd-toolbox/sacd-spec/issues/35) | specification 8: the edited master's range, markers of a frame range without a source track, post-roll, empty DSDIFF text | answered in `6db1251` (8.4.8, 8.4.10 item 4, 8.4.11; 8.6 rows 30 and 31) | implemented as specified (#131) |
 | [dsd-toolbox/sacd-spec#39](https://github.com/dsd-toolbox/sacd-spec/issues/39) | specification 8: the writer's choices #169 needs (DSF byte ranges, a caller's ID3v2.3 tag, DSDIFF caller chunks, `EMID` and source-track text, files of other programs that depart from the DSDIFF document) | answered in `e069569` (8.2.6 item 4, 8.2.7, 8.4.2 item 5, 8.4.8, 8.7; 8.6 rows 3, 24, 32 and 33) | being implemented as specified, one PR per item (#169; caller chunks in #183) |
 | [dsd-toolbox/sacd-spec#41](https://github.com/dsd-toolbox/sacd-spec/issues/41) | 8.4.8 at `e069569`: whether `DIIN` may hold none of its chunks once `EMID` is optional | answered in `048aa1a` (8.4.8; 8.6 row 34): it may, outside an edited master; written with `D = 0` or left out, the writer's choice | implemented as specified, both choices (#184) |
-| [dsd-toolbox/sacd-spec#59](https://github.com/dsd-toolbox/sacd-spec/issues/59) | specification 9 at `cb74526`: which refusal applies when a value has unrepresentable characters and a container overflows (9.6, 9.7.4); which structures the overlap check of 9.4 item 6 covers; three minor points of the plan's report | open | the conservative readings, marked `TODO(sacd-spec#59)`: characters checked first; every master TOC copy, every TOC copy of a used slot and every area's audio range count (#526) |
-| [dsd-toolbox/sacd-spec#60](https://github.com/dsd-toolbox/sacd-spec/issues/60) | specification 9 at `cb74526`: whether the verify of 9.9 item 5 compares the TOC copies of areas without edits, which 9.4 item 5 does not compare before writing | open | the conservative reading, marked `TODO(sacd-spec#60)`: every area's TOC-1 and TOC-2 are compared, and a rewrite of an image where an unedited area's copies differ fails its verify, leaving no target (#526) |
+| [dsd-toolbox/sacd-spec#63](https://github.com/dsd-toolbox/sacd-spec/issues/63) | 1.4 and 1.5.3 at `fb1d4e6`: whether an I/O error on the signature bytes at LSN 510, or on a master TOC copy's 10-sector read, counts as missing sectors for a recovering reader | answered in `a169594` (1.3 item 5, 1.4 item 1, 1.5.3 items 1 and 5) | implemented as specified: with recovery, an I/O error is a missing sector, and a rejection after one gives the code of 7.7.1 with the I/O error attached (`Error::RejectedAfterIo`) (#546, step 1, at `57ee114`) |
+| [dsd-toolbox/sacd-spec#59](https://github.com/dsd-toolbox/sacd-spec/issues/59) | specification 9 at `cb74526`: which refusal applies when a value has unrepresentable characters and a container overflows (9.6, 9.7.4); which structures the overlap check of 9.4 item 6 covers; three minor points of the plan's report | answered in `57ee114` (9.4 items 4 to 6, 9 and 10, 9.8 item 3, 9.9 item 2, 9.10): the readings as filed | the readings, marked `TODO(sacd-spec#59)` until then, are the answer's; checked against the new text, with three differences fixed: the report lists in the order of 9.10 (each slot's area and track text together; characters by item), a disc text edit's sectors checked by item 6 when `SACDText` is missing, and an edited slot whose TOC-1 and TOC-2 share a sector refused also when no written sector lies in the shared part (#526) |
+| [dsd-toolbox/sacd-spec#60](https://github.com/dsd-toolbox/sacd-spec/issues/60) | specification 9 at `cb74526`: whether the verify of 9.9 item 5 compares the TOC copies of areas without edits, which 9.4 item 5 does not compare before writing | answered in `57ee114` (9.4 item 5, 9.9 item 5): only an edited slot's copies are compared with each other, everything else with the input; an unedited area whose copies differ is no reason to refuse | the conservative reading (every area's copies compared, marked `TODO(sacd-spec#60)`) replaced by the answer: the verify compares the master copies and TOC-1 with TOC-2 of edited slots, and every other TOC sector with the input (#526) |
 
 Stages 1 to 4 met no gap that required a guess. Both issues concern optional warnings
 that the corpus does not compare, found while working through the review follow-ups.
@@ -890,11 +944,16 @@ still recorded; until the next release, the rows of merged changes are in `clean
 | 2026-12-20 | release 1.4.0 | version and changelog only: `scarletbook` and `scarletbook-ffi` at 1.4.0, a minor release for #518 (#525: `CancelToken::from_flag` and `with_cancel_token` on `DiscOptions` and `ImageOptions`, so a caller's own `Arc<AtomicBool>` cancels the reads of every disc opened with it), with the loudspeaker-layout documentation by channel count (#519, #524), three refactors of the seek search with no change in behaviour (#506, #507, #510), tests from the mutation-testing work (#465) and CI changes; Rust API only, the C ABI unchanged (`SB_ABI_VERSION` 2, `abi/abi-2.txt` unchanged); `cargo semver-checks` against v1.3.4 with `--release-type minor`; `scarletbook-pcm` stays at 0.7.0; the README Quick start moved to 1.4.0; a before/after decode table, 1.3.4 against 1.4.0, on the Zen 3 benchmark host (Ryzen 9 5950X). No new sources consulted. |
 | 2026-12-20 | one [workspace.dependencies] table for shared dependencies (#523) | Cargo manifests only. No new sources consulted. |
 | 2026-12-20 | an empty plan's undo record restores (#526) | sacd-spec specification 9 at `cb74526`, 9.1 item 3 (an empty request is valid) and 9.9 item 4. The undo record's format is this crate's own. No new sources consulted. |
+| 2026-12-24 | text rewrite: the plan checked against the answer to sacd-spec#59 (#526) | sacd-spec specification 9 at `57ee114` (9.4 items 4 to 6, 9 and 10, 9.8 item 3, 9.9 item 2, 9.10); the four corpus cases of `rewrite-manifest.json` that answer it, vendored by the previous change. No new sources consulted. |
 | 2026-12-20 | applying a text rewrite to a new copy (#526, step 2) | sacd-spec specification 9 (9.9, with 9.3 and 9.4 for the copies) at `cb74526`, and the reading side of specifications 1 to 3 as this crate implements it. One open point filed as sacd-spec#60, read conservatively in the meantime. The file handling (temporary file, sync, rename) uses only the Rust standard library's documented file API. No new sources consulted. |
 | 2026-12-20 | applying a text rewrite in place, with an undo record (#526, step 3) | sacd-spec specification 9 at `cb74526`, 9.9 item 4 (no partial writes; "writing and syncing an undo record before in-place modification" is the mechanism it names, outside the format) and 9.9 item 5 for the verify, with 9.3 for the copies. The undo record's format is this crate's own; its digests are FNV-1a, as the seek index's (#68). The file handling (temporary file, sync, rename) uses only the Rust standard library's documented file API. No new sources consulted. |
 | 2026-12-20 | planning a text rewrite (#526, step 1) | sacd-spec specification 9 (9.1 to 9.8, 9.10) at `cb74526`, with specification 3, 3.8.1, the reading side of specifications 1 to 3 as this crate implements it, and the charset tables of `spec/charsets`; the corpus's `rewrite-manifest.json`, its two new images and `corpus/README.md` at `cb74526`, copied unchanged; see "Specification version". Two open points filed as sacd-spec#59, read conservatively in the meantime. No new sources consulted. |
 | 2026-12-20 | text rewrite property tests (#526, step 4) | sacd-spec specification 9 at `cb74526` (9.1 to 9.10) for the model the tests check against, and the charset tables of `spec/charsets` at that commit for the test characters' encodings; the corpus images already in this repository. Tests only. No new sources consulted. |
+| 2026-12-24 | text rewrite: the verify compares the copies of edited slots only, and every other TOC sector with the input (#526) | sacd-spec specification 9 (9.4 items 1, 4 and 5, 9.9 items 2, 3 and 5) at `57ee114`, the answer to sacd-spec#60; `rewrite-manifest.json`, its three new images and `corpus/README.md` at `57ee114`, copied unchanged; see "Specification version". No new sources consulted. |
 | 2026-12-20 | links after the repository move (#529) | Documentation and two doc comments only: `aclater/scarletbook-rs` and `aclater/sacd-spec` become `dsd-toolbox/...` in current text; dated records (this Log, EVIDENCE.md, past CHANGELOG entries) keep the names they had. No new sources consulted. |
 | 2026-12-20 | build commit after the repository move (#530) | This crate's own build script and release assets only. No new sources consulted. |
 | 2026-12-20 | release check: each packaged C library reports the tagged commit (#530) | The release workflow and this repository's published release assets only. No new sources consulted. |
-| 2026-12-23 | release 1.5.0 | version and changelog only: `scarletbook` and `scarletbook-ffi` at 1.5.0, a minor release for the text rewrite of #526 (#538 plan, #539 apply to a copy, #540 apply in place with an undo record, #541 an empty plan's undo record, #545 property tests; specification 9), with the C library's build-info commit fixed after the repository move (#530, #531) and its release check (#532), the workspace dependency table (#523), links naming dsd-toolbox (#529) and CI and documentation changes; Rust API only, the C ABI unchanged (`SB_ABI_VERSION` 2, `abi/abi-2.txt` unchanged); `cargo semver-checks` against v1.4.0 with `--release-type minor` for `scarletbook` and `--release-type patch` and `minor` for `scarletbook-ffi`; `scarletbook-pcm` stays at 0.7.0; the README Quick start moved to 1.5.0; a before/after decode, open and first-read table, 1.4.0 against 1.5.0, and the text rewrite's own times, on the Zen 3 benchmark host (Ryzen 9 5950X). No new sources consulted. |
+| 2026-12-24 | area TOC recovery from TOC-2 and I/O errors on area TOC reads (#546, step 2) | sacd-spec `fb1d4e6`: specification 3, 3.1 item 5, 3.2, 3.2.1 and 3.3; specification 1, 1.5.3; specification 7, 7.3 and 7.7.3; `corpus/README.md` ("Recovery manifest"). sacd-spec `a169594`: specification 1, 1.3 item 5 (I/O errors). sacd-spec `57ee114`: specification 9, 9.4 item 1, and specification 1, 1.5.3 item 7 (a rewrite does not recover), with the case `rewrite-recovered-slot-is-skipped` of `corpus/rewrite-manifest.json` read for its expected refusal. No new sources consulted. |
+| 2026-12-23 | master TOC recovery from its copies (#546, step 1) | sacd-spec `fb1d4e6` (see "Update to `fb1d4e6`"): specification 1, 1.4, 1.5.1 items 2 and 3 and 1.5.3; specification 2, 2.2; specification 7, 7.2 and 7.7.3; `corpus/recovery-manifest.json`, its 6 new images and `corpus/README.md` at that commit, copied unchanged. Specification 3, 3.2.1 is read for scope only (the second step). No new sources consulted. |
+| 2026-12-24 | TOC recovery: I/O errors as missing sectors, and the text rewrite without recovery (#546, step 1) | sacd-spec `a169594` (answer to sacd-spec#63) and `57ee114` (see "Update to `a169594`" and "Update to `57ee114`"): specification 1, 1.3 item 5, 1.4 item 1 and 1.5.3 items 1, 5 and 7; specification 9, 9.4 item 1 for the master TOC only; `corpus/README.md` at `57ee114`, copied unchanged. No new sources consulted. |
+| 2026-12-24 | release 1.5.0 | version and changelog only: `scarletbook` and `scarletbook-ffi` at 1.5.0, a minor release for the text rewrite of #526 (#538 plan, #539 apply to a copy, #540 apply in place with an undo record, #541 an empty plan's undo record, #545 property tests, #550 and #551 the answers to sacd-spec#60 and #59; specification 9) and the TOC recovery of #546 (#549 the master TOC from its copies, and step 2 an area TOC from its TOC-2; specifications 1 and 3), with the C library's build-info commit fixed after the repository move (#530, #531) and its release check (#532), the workspace dependency table (#523), links naming dsd-toolbox (#529) and CI and documentation changes; the C ABI unchanged (`SB_ABI_VERSION` 2, `abi/abi-2.txt` unchanged, the header's documentation only); `cargo semver-checks` against v1.4.0 with `--release-type minor` for `scarletbook` and `--release-type patch` and `minor` for `scarletbook-ffi`; `scarletbook-pcm` stays at 0.7.0; the README Quick start moved to 1.5.0; a before/after decode, open and first-read table, 1.4.0 against 1.5.0, and the text rewrite's own times, on the Zen 3 benchmark host (Ryzen 9 5950X). No new sources consulted. |

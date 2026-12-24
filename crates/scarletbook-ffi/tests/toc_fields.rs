@@ -273,7 +273,9 @@ fn toc_fields_of_every_corpus_image() {
         let rust = Disc::open(Cursor::new(&bytes[..])).unwrap();
         let toc = rust.toc();
         let p = sector_size(disc);
-        check_master(disc, &toc.master, sector(&bytes, p, 510), sector(&bytes, p, 519), &id);
+        // The copy the master TOC was read from: LSN 510, or 520 or 530 when recovered.
+        let m = toc.master_toc_lsn as usize;
+        check_master(disc, &toc.master, sector(&bytes, p, m), sector(&bytes, p, m + 9), &id);
         for a in &toc.areas {
             check_area(disc, a, sector(&bytes, p, a.toc_lsn as usize), &id);
             channels += a.locales.len();

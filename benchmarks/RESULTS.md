@@ -72,6 +72,41 @@ In the run list, but not in every table:
   DSF and DSD to PCM are blank, unless an equivalent revision is compared instead (0.5.6
   below uses `3eb96dc` for 0.5.5).
 
+## 1.5.0
+
+1.5.0 against 1.4.0: a 7-round ABBA of `bench decode --sink null` (the area read track by track), `bench open` (100 opens to the parsed TOC, page cache) and `bench first` (100 reads of a track's first 128 KiB through a complete seek index) on the Zen 3 benchmark host (Ryzen 9 5950X), 2026-12-24 11:52–12:06 UTC. A is v1.4.0, B is main at `8ca4b95`, the code of the 1.5.0 release (the release commit changes only versions and documentation). Both are generic x86-64 static `dist` builds, run under the exclusive benchmark lock with a fresh binary copy per run. Each decode case first checked that A's and B's `--sink hash` output was identical; open and first had one untimed run of each first. Decode figures are process wall and CPU times; open and first figures are each program's own median over its 100 iterations.
+
+The host was otherwise idle: 1-, 5- and 15-minute load averages 6.38, 7.34, 9.33 at the start and 18.58, 12.02, 10.42 at the end; CPU pressure (`/proc/pressure/cpu`, "some", avg10 and avg60) 0.00 and 0.15 at the start and 1.87 and 0.83 at the end. The load average was inflated by idle uninterruptible tasks (CPU PSI near 0), so the run started under the exclusive benchmark lock with its idle-load threshold raised from 4 to 9. The end figures include this run's own all-thread cases.
+
+| Case | A wall (s) | B wall (s) | B/A wall, median of 7 rounds | range | B/A CPU, median | same output |
+|---|---:|---:|---:|---:|---:|:---:|
+| DST stereo 20 min, 1 thread | 15.500 | 15.549 | 1.003 | 1.001–1.013 | 1.003 | yes |
+| DST stereo 50 min (stress), all threads | 3.373 | 3.385 | 1.003 | 0.995–1.014 | 1.005 | yes |
+| DST 6 ch 10 min (stress), 1 thread | 28.877 | 29.091 | 1.003 | 0.997–1.009 | 1.004 | yes |
+| DST 6 ch 10 min (stress), all threads | 2.252 | 2.250 | 0.994 | 0.982–1.007 | 0.998 | yes |
+| plain DSD stereo 78 min, 1 thread | 0.263 | 0.264 | 1.005 | 0.976–1.021 | 1.005 | yes |
+| plain DSD 6 ch 25 min, 1 thread | 0.279 | 0.278 | 0.993 | 0.988–1.029 | 0.993 | yes |
+
+| Case | A median (µs) | B median (µs) | B/A, median of 7 rounds | range |
+|---|---:|---:|---:|---:|
+| open to parsed TOC, DST stereo 20 min image | 11.9 | 11.9 | 1.002 | 0.791–1.270 |
+| open to parsed TOC, plain DSD 6 ch 25 min image | 12.0 | 12.0 | 0.988 | 0.909–1.015 |
+| first 128 KiB, DST stereo, 1 thread | 2485.7 | 2502.2 | 1.001 | 0.987–1.015 |
+| first 128 KiB, DST stereo, all threads | 2068.1 | 2067.7 | 1.002 | 0.969–1.020 |
+| first 128 KiB, plain DSD stereo, 1 thread | 20.4 | 20.4 | 0.995 | 0.980–1.031 |
+
+Every median is within 1.2 % of 1.000 and inside its round-to-round range. Opening the DST image takes about 12 µs, so its range (0.791–1.270) is wide; the median is 1.002. No read or decode path changed since 1.4.0. The open path did: the TOC recovery (#546) reads a master TOC copy or an area's TOC-2 only when the first is unusable, so these intact images do the same reads as before, and the TOC's text walk counts its text structures (#538).
+
+**The text rewrite (new in 1.5.0, so no comparison):** a timing program outside the repository, built with the `dist` profile against the same `8ca4b95`, run under the same lock at 12:06 UTC (under a minute in all), a fresh copy per image, 21 iterations per image, medians (minimum–maximum). Each iteration opens the image (`Disc::open` on a `BufReader<File>`), plans two edits (the album title and track 1's title of the stereo area), applies the plan to a new copy in the same directory, deletes that copy, then applies the same plan in place to a private copy of the image (with its undo record) and restores it with `rewrite::restore_from_undo`. All files are on NVMe, on a file system where copying shares extents (btrfs): `apply_to_copy` copies the image with the standard library's `fs::copy`, which shares the extents there, so its time hardly depends on the image's size; on a file system without that, it adds a full copy of the image. Every apply and restore syncs the files it writes, so most of these times are syncs.
+
+| Image | size | sectors written | open (ms) | plan (ms) | `apply_to_copy` (ms) | `apply_in_place` (ms) | `restore_from_undo` (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `full-text.iso` | 1.2 MB | 5 | 0.03 | 0.14 | 10.8 (10.6–15.5) | 15.7 (15.2–16.2) | 5.3 |
+| `dst-20min-2ch.iso` | 390.2 MB | 5 | 0.03 | 0.16 | 13.1 (13.0–13.4) | 15.9 (15.6–16.3) | 5.4 |
+| `plain-dsd-78min-2ch.iso` | 3.31 GB | 5 | 0.03 | 0.14 | 13.4 (13.2–13.8) | 15.9 (15.5–16.4) | 5.5 |
+
+**Not measured:** the C ABI, the DSF/DSDIFF writers, seek-index and speculative reads, `x86-64-v3` builds, cold-cache runs, images that need TOC recovery (damaged copies), text rewrites with more edits or on raw 2054-byte images, and the rewrite on file systems without shared extents.
+
 ## 1.4.0
 
 1.4.0 against 1.3.4: a 7-round ABBA of `bench decode --sink null` (the area read track by track through `read_track_audio`/`continue_track_audio`) on the Zen 3 benchmark host (Ryzen 9 5950X), 2026-12-20 13:41–13:58 UTC. A is v1.3.4, B is the 1.4.0 release tree. Both are generic x86-64 static `dist` builds, run under the exclusive benchmark lock with a fresh binary copy per run. Each case first checked that A's and B's `--sink hash` output was identical.

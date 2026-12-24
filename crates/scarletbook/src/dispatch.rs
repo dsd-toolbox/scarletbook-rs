@@ -406,7 +406,12 @@ mod tests {
         paths.sort();
         for path in paths.iter().filter(|p| p.extension().is_some_and(|e| e == "iso")) {
             let Ok(file) = std::fs::File::open(path) else { continue };
-            let Ok(mut disc) = Disc::open(std::io::BufReader::new(file)) else { continue };
+            // Without TOC recovery: the pool is the images as a reader that does not recover
+            // reads them, so the recovery images (copies of other corpus images) add no
+            // frames, and the digest of `decoded_frames_digest_is_fixed` doesn't depend on
+            // what recovery reads.
+            let options = Disc::options().with_toc_recovery(false);
+            let Ok(mut disc) = options.open(std::io::BufReader::new(file)) else { continue };
             let areas: Vec<_> = disc.toc().areas.iter().map(|a| (a.slot, a.tracks.len() as u32)).collect();
             for (slot, tracks) in areas {
                 for n in 1..=tracks {

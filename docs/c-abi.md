@@ -264,6 +264,26 @@ a library version that does not load it.
 ahead of the reads, in calls of any size (#443), so that the first range opened past a new mark
 starts near its first frame too; unlike the extension calls above they don't stop at a mark.
 
+### A damaged master or area TOC
+
+`sb_disc_open_*` reads the master TOC from its copy at LSN 520 or 530 when the one at LSN 510
+can't be used (specification 1, 1.5.3; on by default, with no C setter). The disc then has
+the warning `master-toc-copy-used`, whose `SbWarning.lsn` is the copy's LSN. A read that fails
+with an I/O error (a callback's `SB_READ_UNREADABLE` or any other error) counts as missing
+sectors there, so the next copy is tried. If no copy can be used after such a read, the
+status is the rejection that missing sectors give, `SB_STATUS_NOT_SCARLETBOOK` (no signature
+was found) or `SB_STATUS_MASTER_TOC_TRUNCATED` (LSN 510 could not be read), and
+`sb_last_error_message()` also names the I/O error, which may be temporary: a caller can
+retry on it. Without a failed read the statuses are those of any rejected image.
+
+An area whose TOC-1 is read but has no valid signature (neither `TWOCHTOC` nor `MULCHTOC`) is
+read from its TOC-2 when that is read and has one (specification 3, 3.2.1). The disc then has
+the warning `area-toc2-used`, with `SbWarning.slot` set, `lsn` -1 and `track` 0, and
+`area-toc-copies-differ` for that slot, but not `area-signature-invalid`. An area TOC read that
+fails with an I/O error counts as missing sectors too (`area-toc1-unreadable` or
+`area-toc2-unreadable`). If every area is then skipped, the status is
+`SB_STATUS_NO_AUDIO_AREAS`, and `sb_last_error_message()` names the I/O error.
+
 ### DSD to PCM
 
 `scarletbook-pcm` is decommissioned

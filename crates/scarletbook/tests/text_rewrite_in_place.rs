@@ -186,7 +186,8 @@ fn apply_in_place_verify_failure_rolls_back() {
         panic!("{f:?}")
     };
     assert!(
-        matches!(&problems[..], [VerifyProblem::CopyDiffers(i)] if i.copy == TocCopy::Master(2)),
+        matches!(&problems[..], [VerifyProblem::CopyDiffers(i), VerifyProblem::OtherSectorsChanged]
+            if i.copy == TocCopy::Master(2)),
         "{problems:?}"
     );
     assert_eq!(Error::from(f).class(), ErrorClass::Io);
@@ -285,9 +286,9 @@ fn restore_refuses_an_invalid_record() {
 #[test]
 #[cfg_attr(
     miri,
-    ignore = "file I/O; rewrite::in_place::tests::unedited_area_with_differing_copies_writes_nothing covers it"
+    ignore = "file I/O; rewrite::in_place::tests::unedited_area_with_differing_copies_is_rewritten covers it"
 )]
-fn apply_in_place_refuses_differing_copies_of_an_unedited_area() {
+fn apply_in_place_rewrites_despite_differing_copies_of_an_unedited_area() {
     let dir = TempDir::new("copies");
     // A TOC-2 of the 2-channel area after the audio, differing from its TOC-1 in one byte.
     let mut img = Spec::simple().build();
@@ -300,16 +301,18 @@ fn apply_in_place_refuses_differing_copies_of_an_unedited_area() {
     img[(toc2 + 4) * S + 2000] ^= 0x80;
     let path = dir.path("disc.iso");
     fs::write(&path, &img).unwrap();
-    // Only the disc text is edited, so the plan doesn't compare the area's copies (9.4
-    // item 5), but the verify would (TODO(sacd-spec#60)): refused before anything is
-    // written.
+    // Only the disc text is edited, so neither the plan (9.4 item 5) nor the verify (9.9
+    // item 5) compares the area's copies: the rewrite is made, and they still differ.
     let p = plan_file(&path, &edits()[..1]);
-    let f = failure(p.apply_in_place(&path, InPlaceOptions::new()));
-    let TextRewriteFailure::TocCopiesDiffer { copies, .. } = &f else { panic!("{f:?}") };
-    assert!(matches!(&copies[..], [c] if c.copy == TocCopy::Toc2(TWO) && !c.unreadable), "{copies:?}");
-    assert_eq!(Error::from(f).class(), ErrorClass::Usage);
-    assert!(fs::read(&path).unwrap() == img, "the image is byte for byte as it was");
-    assert_eq!(dir.names(), ["disc.iso"], "no undo record and no temporary file");
+    let undo = p.apply_in_place(&path, InPlaceOptions::new()).unwrap();
+    let mut want = img.clone();
+    for w in p.sector_writes() {
+        want[w.offset as usize..w.offset as usize + S].copy_from_slice(w.data);
+    }
+    assert!(fs::read(&path).unwrap() == want, "the plan is written, and nothing else");
+    assert_eq!(dir.names(), ["disc.iso", "disc.iso.sbundo"]);
+    rewrite::restore_from_undo(&path, &undo).unwrap();
+    assert!(fs::read(&path).unwrap() == img, "restored");
 }
 
 #[test]

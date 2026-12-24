@@ -22,9 +22,17 @@ use scarletbook::{Disc, Error, Slot};
 use scarletbook_conformance::{corpus_dir, sha256_hex};
 use serde_json::{Value, json};
 
+/// A slot's name in the rewrite manifest (specification 9, 9.10): `2ch` or `mch`.
+fn slot_name(slot: Slot) -> &'static str {
+    match slot {
+        Slot::TwoChannel => "2ch",
+        Slot::Multichannel => "mch",
+    }
+}
+
 fn slot(v: &Value) -> Slot {
     let name = v["slot"].as_str().unwrap();
-    *Slot::ALL.iter().find(|s| s.name() == name).unwrap_or_else(|| panic!("slot {name}"))
+    *Slot::ALL.iter().find(|&&s| slot_name(s) == name).unwrap_or_else(|| panic!("slot {name}"))
 }
 
 fn by_name<T: Copy>(all: &[T], name: fn(T) -> &'static str, field: &str) -> T {
@@ -49,9 +57,11 @@ fn target(v: &Value) -> TextTarget {
 fn target_json(t: TextTarget) -> Value {
     match t {
         TextTarget::Disc(item) => json!({"scope": "disc", "field": item.name()}),
-        TextTarget::Area(slot, item) => json!({"scope": "area", "slot": slot.name(), "field": item.name()}),
+        TextTarget::Area(slot, item) => {
+            json!({"scope": "area", "slot": slot_name(slot), "field": item.name()})
+        }
         TextTarget::Track { slot, track, item } => {
-            json!({"scope": "track", "slot": slot.name(), "track": track, "field": item.name()})
+            json!({"scope": "track", "slot": slot_name(slot), "track": track, "field": item.name()})
         }
         _ => panic!("target {t:?}"),
     }
@@ -78,7 +88,7 @@ fn check_plan(case: &Value, input: &Path, out_dir: &Path, plan: &TextRewritePlan
         .map(|a| {
             let counts =
                 json!({"text_channel_count": a.text_channel_count, "sacdttxt_sector_count": a.track_text_sectors});
-            (a.slot.name().to_owned(), counts)
+            (slot_name(a.slot).to_owned(), counts)
         })
         .collect();
     let report = json!({
@@ -212,6 +222,9 @@ fn check_case(root: &Path, out_dir: &Path, case: &Value) -> Vec<String> {
     match (case["expected"]["outcome"].as_str(), disc.plan_text_rewrite(&edits)) {
         (Some("ok"), Ok(plan)) => check_plan(case, &input, out_dir, &plan, &mut fails),
         (Some("refuse"), Err(Error::TextRewriteRefused(r))) => check_refusal(case, &r, &mut fails),
+        // An image the rewrite's reader rejects (9.4 item 1: without recovery) is refused
+        // with that rejection's code.
+        (Some("refuse"), Err(e)) if e.code().is_some() && e.code() == case["expected"]["error"].as_str() => {}
         (outcome, got) => {
             fails.push(format!("expected {outcome:?} {}, got {got:?}", case["expected"]["error"]))
         }
@@ -226,7 +239,7 @@ fn rewrite_corpus() {
     let manifest: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(manifest["format_version"], 1);
     let cases = manifest["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 17, "unexpected case count");
+    assert_eq!(cases.len(), 24, "unexpected case count");
     let root = dir.join("..");
     let out =
         TempDir(std::env::temp_dir().join(format!("scarletbook-rewrite-corpus-{}", std::process::id())));
@@ -245,8 +258,33 @@ fn rewrite_corpus() {
         }
     }
     let ok = cases.iter().filter(|c| c["expected"]["outcome"] == "ok").count();
-    assert_eq!(ok, 7);
+    assert_eq!(ok, 8);
     assert!(failed.is_empty(), "{} of {} cases failed: {failed:?}", failed.len(), cases.len());
     // One image per case that is applied, and no temporary file, copy or undo record.
     assert_eq!(fs::read_dir(&out.0).unwrap().count(), ok, "files left in the output directory");
+}
+
+/// The order of a report list (specification 9, 9.10): the disc, then slot `2ch`'s area and
+/// track text, then slot `mch`'s, whatever the request's order.
+#[test]
+fn overflows_in_report_order() {
+    let input = corpus_dir().join("images/dsd-stereo-mch-2048.iso");
+    let mut disc = Disc::open(BufReader::new(File::open(&input).unwrap())).unwrap();
+    let long = |n| "x".repeat(n);
+    let edits = [
+        TextEdit::new(TextTarget::Area(Slot::Multichannel, AreaTextItem::Description), long(1950)),
+        TextEdit::new(
+            TextTarget::Track { slot: Slot::TwoChannel, track: 1, item: TrackTextItem::Title },
+            long(1600),
+        ),
+        TextEdit::new(TextTarget::Area(Slot::TwoChannel, AreaTextItem::Description), long(1950)),
+        TextEdit::new(TextTarget::Disc(DiscTextItem::AlbumTitle), long(2100)),
+    ];
+    let r = match disc.plan_text_rewrite(&edits) {
+        Err(Error::TextRewriteRefused(r)) => r,
+        other => panic!("{other:?}"),
+    };
+    let TextRewriteRefusal::DoesNotFit { overflows, .. } = &*r else { panic!("{r:?}") };
+    let got: Vec<String> = overflows.iter().map(|o| o.container.to_string()).collect();
+    assert_eq!(got, ["disc", "area:2ch", "tracks:2ch", "area:mch"]);
 }

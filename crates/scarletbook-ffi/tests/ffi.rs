@@ -374,6 +374,160 @@ fn warnings_and_rejections() {
     assert_eq!(status_name(12345), "unknown");
 }
 
+/// A master TOC recovered from its copy at LSN 520 or 530 (specification 1, 1.5.3), on by
+/// default: the warning's code string, no slot or track, and the copy's LSN.
+#[test]
+fn master_toc_copy_used_warning() {
+    let s = 2048;
+    let mut img = tiny_image();
+    let master = img[510 * s..520 * s].to_vec();
+    for copy in [520, 530] {
+        img[copy * s..(copy + 10) * s].copy_from_slice(&master);
+    }
+    let cases: &[(&[usize], i64)] = &[(&[510], 520), (&[510, 520], 530)];
+    for &(damaged, lsn) in cases {
+        let mut img = img.clone();
+        for &d in damaged {
+            img[d * s..d * s + 8].fill(0);
+        }
+        let disc = open(&img).unwrap();
+        let (_, i) = info(disc);
+        let mut got = Vec::new();
+        for idx in 0..i.warning_count {
+            let mut w = SbWarning { code: ptr::null(), slot: 0, track: 0, lsn: 0 };
+            // SAFETY: `disc` is a live handle; `&mut w` is a valid out-pointer.
+            assert_eq!(unsafe { sb_disc_warning(disc, idx, &mut w) }, SbStatus::Ok);
+            // SAFETY: `w.code` is a static NUL-terminated string.
+            let code = unsafe { CStr::from_ptr(w.code) }.to_str().unwrap().to_owned();
+            got.push((code, w.slot, w.track, w.lsn));
+        }
+        // Its own code string, not the fallback "unknown".
+        assert!(got.iter().all(|w| w.0 != "unknown"), "{got:?}");
+        let used: Vec<_> = got.iter().filter(|w| w.0 == "master-toc-copy-used").collect();
+        assert_eq!(used, [&("master-toc-copy-used".to_owned(), -1, 0, lsn)], "{got:?}");
+        free(disc);
+    }
+}
+
+/// A read callback over `tiny_image` whose reads of LSN 510 to 539 fail with
+/// `SB_READ_UNREADABLE` (if `min_len` is 0) or only those longer than `min_len` bytes.
+struct FailingToc {
+    bytes: Vec<u8>,
+    min_len: usize,
+}
+
+unsafe extern "C" fn failing_toc_read_at(user: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i64 {
+    // SAFETY: `user` is the test's `FailingToc`, alive for the disc's life; only read.
+    let f = unsafe { &*user.cast::<FailingToc>() };
+    if len > f.min_len && offset < 540 * 2048 && offset + len as u64 > 510 * 2048 {
+        return SB_READ_UNREADABLE;
+    }
+    let start = usize::try_from(offset).unwrap_or(usize::MAX).min(f.bytes.len());
+    let n = len.min(f.bytes.len() - start);
+    // SAFETY: the library passes a buffer valid for `len >= n` bytes of writes, which does
+    // not overlap the source.
+    unsafe { std::slice::from_raw_parts_mut(buf, n) }.copy_from_slice(&f.bytes[start..start + n]);
+    n as i64
+}
+
+/// Every read of the master TOC copies fails (the default TOC recovery): the rejection's
+/// status, `not-scarletbook` when no signature could be read, `master-toc-truncated` when
+/// only the 10-sector reads failed, with the I/O error in the message (specification 1, 1.3
+/// item 5).
+#[test]
+fn rejection_after_an_io_error() {
+    let mut img = tiny_image();
+    let master = img[510 * 2048..520 * 2048].to_vec();
+    for copy in [520, 530] {
+        img[copy * 2048..(copy + 10) * 2048].copy_from_slice(&master);
+    }
+    for (min_len, status) in [(0, SbStatus::NotScarletbook), (8, SbStatus::MasterTocTruncated)] {
+        let f = FailingToc { bytes: img.clone(), min_len };
+        let mut disc = ptr::dangling_mut();
+        // SAFETY: `failing_toc_read_at` may be called with `user` (the `FailingToc`, which
+        // outlives the call) from any thread; `&mut disc` is a valid out-pointer.
+        let s = unsafe {
+            sb_disc_open_callbacks_at(
+                Some(failing_toc_read_at),
+                f.bytes.len() as u64,
+                ptr::from_ref(&f).cast_mut().cast(),
+                &mut disc,
+            )
+        };
+        assert_eq!(s, status, "min_len {min_len}: {}", last_error());
+        assert!(disc.is_null());
+        assert!(last_error().contains("after a read error"), "{}", last_error());
+    }
+}
+
+/// A read callback over `tiny_image` whose reads of its area TOC (LSN 540 to 545) fail.
+unsafe extern "C" fn failing_area_read_at(user: *mut c_void, offset: u64, buf: *mut u8, len: usize) -> i64 {
+    // SAFETY: `user` is the test's image, alive for the call; only read.
+    let bytes = unsafe { &*user.cast::<Vec<u8>>() };
+    if offset < 546 * 2048 && offset + len as u64 > 540 * 2048 {
+        return SB_READ_UNREADABLE;
+    }
+    let start = usize::try_from(offset).unwrap_or(usize::MAX).min(bytes.len());
+    let n = len.min(bytes.len() - start);
+    // SAFETY: the library passes a buffer valid for `len >= n` bytes of writes, which does
+    // not overlap the source.
+    unsafe { std::slice::from_raw_parts_mut(buf, n) }.copy_from_slice(&bytes[start..start + n]);
+    n as i64
+}
+
+/// The only area TOC cannot be read (the default TOC recovery): `no-audio-areas`, with the
+/// I/O error in the message (specification 1, 1.3 item 5; specification 3, 3.2).
+#[test]
+fn no_audio_areas_after_an_io_error() {
+    let img = tiny_image();
+    let mut disc = ptr::dangling_mut();
+    // SAFETY: `failing_area_read_at` may be called with `user` (`img`, which outlives the
+    // call) from any thread; `&mut disc` is a valid out-pointer.
+    let s = unsafe {
+        sb_disc_open_callbacks_at(
+            Some(failing_area_read_at),
+            img.len() as u64,
+            ptr::from_ref(&img).cast_mut().cast(),
+            &mut disc,
+        )
+    };
+    assert_eq!(s, SbStatus::NoAudioAreas, "{}", last_error());
+    assert!(disc.is_null());
+    assert!(last_error().contains("after a read error"), "{}", last_error());
+}
+
+/// An area read from its TOC-2 because its TOC-1 has no valid signature (specification 3,
+/// 3.2.1), on by default: the warning's code string, the slot, no track and no LSN.
+#[test]
+fn area_toc2_used_warning() {
+    let s = 2048;
+    let mut img = tiny_image();
+    let toc2 = img.len() / s;
+    let toc = img[540 * s..546 * s].to_vec();
+    img.extend_from_slice(&toc);
+    img[510 * s + 68..510 * s + 72].copy_from_slice(&(toc2 as u32).to_be_bytes());
+    img[540 * s..540 * s + 8].fill(0);
+    let disc = open(&img).unwrap();
+    let (_, i) = info(disc);
+    let mut got = Vec::new();
+    for idx in 0..i.warning_count {
+        let mut w = SbWarning { code: ptr::null(), slot: 0, track: 0, lsn: 0 };
+        // SAFETY: `disc` is a live handle; `&mut w` is a valid out-pointer.
+        assert_eq!(unsafe { sb_disc_warning(disc, idx, &mut w) }, SbStatus::Ok);
+        // SAFETY: `w.code` is a static NUL-terminated string.
+        let code = unsafe { CStr::from_ptr(w.code) }.to_str().unwrap().to_owned();
+        got.push((code, w.slot, w.track, w.lsn));
+    }
+    // Its own code string, not the fallback "unknown".
+    assert!(got.iter().all(|w| w.0 != "unknown"), "{got:?}");
+    let two = SbSlot::TwoChannel as i32;
+    let used: Vec<_> = got.iter().filter(|w| w.0 == "area-toc2-used").collect();
+    assert_eq!(used, [&("area-toc2-used".to_owned(), two, 0, -1)], "{got:?}");
+    assert!(got.contains(&("area-toc-copies-differ".to_owned(), two, 0, -1)), "{got:?}");
+    assert!(got.iter().all(|w| w.0 != "area-signature-invalid"), "{got:?}");
+    free(disc);
+}
+
 fn layout(disc: *const SbDisc, slot: u32) -> (SbStatus, u32) {
     let mut l = 99;
     // SAFETY: `disc` is NULL or a live handle; `&mut l` is a valid out-pointer.
@@ -693,7 +847,10 @@ fn callbacks() {
     free(disc);
 
     assert_eq!(open_callbacks(None, &mut user).unwrap_err(), SbStatus::InvalidArgument);
-    assert_eq!(open_callbacks(Some(cb_read_lies), &mut user).unwrap_err(), SbStatus::Io);
+    // Every read fails: with the default TOC recovery, the rejection after an I/O error
+    // (specification 1, 1.3 item 5), with the error in the message.
+    assert_eq!(open_callbacks(Some(cb_read_lies), &mut user).unwrap_err(), SbStatus::NotScarletbook);
+    assert!(last_error().contains("after a read error"), "{}", last_error());
 }
 
 /// A tiny image (one area, no audio) so that Miri can check the handle and copy-out code.
@@ -2517,7 +2674,9 @@ fn read_at_callbacks_and_callback_clones() {
     assert!(d.is_null());
     // SAFETY: `cb_read_at_lies` writes nothing; `&mut d` is a valid out-pointer.
     let s = unsafe { sb_disc_open_callbacks_at(Some(cb_read_at_lies), 1 << 20, ptr::null_mut(), &mut d) };
-    assert_eq!(s, SbStatus::Io);
+    // Every read fails: the rejection after an I/O error, with the error in the message.
+    assert_eq!(s, SbStatus::NotScarletbook);
+    assert!(last_error().contains("after a read error"), "{}", last_error());
     assert!(d.is_null());
     // Clones through read and seek callbacks: of the same image, or refused.
     let mut same = SeekUser(&user, 0);

@@ -180,15 +180,24 @@ impl TextContainer {
     }
 }
 
-/// The container's name in the rewrite conformance manifest: `disc`, `area:2ch` or
-/// `tracks:multichannel`.
+/// The container's name in reports and the rewrite conformance manifest (specification 9,
+/// 9.10): `disc`, `area:2ch` or `tracks:mch`.
 impl fmt::Display for TextContainer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             TextContainer::Disc => f.write_str("disc"),
-            TextContainer::Area(slot) => write!(f, "area:{slot}"),
-            TextContainer::Tracks(slot) => write!(f, "tracks:{slot}"),
+            TextContainer::Area(slot) => write!(f, "area:{}", report_slot(*slot)),
+            TextContainer::Tracks(slot) => write!(f, "tracks:{}", report_slot(*slot)),
         }
+    }
+}
+
+/// A slot's name in the reports of specification 9, 9.10: `2ch` or `mch` (not
+/// [`Slot::name`], whose multichannel name is the reader's).
+fn report_slot(slot: Slot) -> &'static str {
+    match slot {
+        Slot::TwoChannel => "2ch",
+        Slot::Multichannel => "mch",
     }
 }
 
@@ -204,13 +213,14 @@ pub enum TocCopy {
     Toc2(Slot),
 }
 
-/// The copy's name in the rewrite conformance manifest: `master-copy-2`, `2ch:toc1`.
+/// The copy's name in reports and the rewrite conformance manifest (specification 9,
+/// 9.10): `master-copy-2`, `2ch:toc1`, `mch:toc2`.
 impl fmt::Display for TocCopy {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             TocCopy::Master(n) => write!(f, "master-copy-{n}"),
-            TocCopy::Toc1(slot) => write!(f, "{slot}:toc1"),
-            TocCopy::Toc2(slot) => write!(f, "{slot}:toc2"),
+            TocCopy::Toc1(slot) => write!(f, "{}:toc1", report_slot(*slot)),
+            TocCopy::Toc2(slot) => write!(f, "{}:toc2", report_slot(*slot)),
         }
     }
 }
@@ -357,12 +367,14 @@ pub enum TextRewriteRefusal {
         format: SectorFormat,
     },
     /// A master TOC copy, or an edited area's TOC-1 or TOC-2, can't be read in full or
-    /// differs (`toc-copies-differ`, 9.4 items 4 and 5). When an area's TOC-2 differs from
-    /// its TOC-1, both are named.
+    /// differs (`toc-copies-differ`, 9.4 items 4 and 5). Every copy that fails is named:
+    /// master copy 1 never (the others are compared with it), an area copy that can't be
+    /// read by itself, and both copies of an area whose copies differ.
     #[error("TOC copies differ or can't be read: {}", list(.copies.iter().map(|i| i.copy)))]
     #[non_exhaustive]
     TocCopiesDiffer {
-        /// The copies, in the order checked.
+        /// The copies, in the order of 9.10: the master copies, then slot `2ch`'s, then
+        /// `mch`'s, TOC-1 before TOC-2.
         copies: Vec<TocCopyIssue>,
     },
     /// A target is duplicated, or names no area or no track (`text-target-invalid`, 9.1
@@ -378,11 +390,13 @@ pub enum TextRewriteRefusal {
     #[error("text containers missing: {}", list(.containers.iter()))]
     #[non_exhaustive]
     ContainerMissing {
-        /// The missing containers.
+        /// The missing containers, in the order of 9.10: the disc, then each slot's area
+        /// and tracks.
         containers: Vec<TextContainer>,
     },
     /// An edited container's existing layout is not one this specification rewrites, or a
-    /// sector to be written overlaps another structure (`text-layout-unsupported`, 9.4
+    /// sector to be written lies in another structure's range, is written twice, or the
+    /// TOC-1 and TOC-2 of an edited area share a sector (`text-layout-unsupported`, 9.4
     /// items 6 and 8).
     #[error("text layout not supported: {}", list(.issues.iter().map(|i| i.container)))]
     #[non_exhaustive]
@@ -391,19 +405,24 @@ pub enum TextRewriteRefusal {
         issues: Vec<LayoutIssue>,
     },
     /// Characters of the new values that the container's character set can't represent
-    /// (`text-unrepresentable-character`, 9.7).
+    /// (`text-unrepresentable-character`, 9.4 item 9 and 9.7). It comes before
+    /// [`TextRewriteRefusal::DoesNotFit`]: no container is then packed or sized.
     #[error("{} characters can't be represented", .characters.len())]
     #[non_exhaustive]
     UnrepresentableCharacter {
-        /// Every such character, in request order.
+        /// Every such character of every edit, in the order of 9.10: the disc's, then
+        /// slot `2ch`'s, then `mch`'s (area text before track text); within a container
+        /// by item index (for track text by track number, then item type), then by
+        /// character index.
         characters: Vec<Unrepresentable>,
     },
     /// The repacked text does not fit a container, or a track's item list would hold more
-    /// than 255 items (`text-does-not-fit`, 9.5.3 item 2 and 9.6).
+    /// than 255 items (`text-does-not-fit`, 9.4 item 10, 9.5.3 item 2 and 9.6).
     #[error("text does not fit: {}", list(.overflows.iter().map(|i| i.container)))]
     #[non_exhaustive]
     DoesNotFit {
-        /// Every container that overflows, with the bytes it needs and its limit.
+        /// Every container that overflows, with the bytes it needs and its limit, in the
+        /// order of 9.10 (the disc, then each slot's area and tracks).
         overflows: Vec<Overflow>,
         /// Every track whose list would hold more than 255 items.
         item_counts: Vec<ItemCountOverflow>,
@@ -605,11 +624,7 @@ pub struct SectorWrite<'a> {
 ///    ([`TextRewriteFailure::UndoRecordExists`]). It reads every sector the plan writes
 ///    from the image and compares it with the bytes planned over, and the image's length
 ///    with the plan's, as [`apply_to_copy`](TextRewritePlan::apply_to_copy) does. If
-///    anything differs, nothing is written ([`TextRewriteFailure::SourceChanged`]). It
-///    also compares TOC-1 and TOC-2 of every area, edited or not, as the verify (step 4)
-///    will, and refuses, writing nothing, if they differ or can't be read
-///    ([`TextRewriteFailure::TocCopiesDiffer`]): the plan compares only the edited areas'
-///    copies (9.4 item 5), and the verify would then be certain to fail.
+///    anything differs, nothing is written ([`TextRewriteFailure::SourceChanged`]).
 /// 2. It writes the undo record (below) to a temporary file in the record's directory,
 ///    syncs it, renames it to the record's path, and syncs the directory (on Unix). The
 ///    image has not been touched yet.
@@ -713,6 +728,11 @@ pub struct TextRewritePlan {
     /// The track count of each slot's area when planned, `None` if the slot yields none
     /// (in [`Slot::ALL`] order), for the verify (9.9 item 5).
     track_counts: [Option<usize>; 2],
+    /// The TOC ranges, as `(first LSN, sector count)`, whose sectors the plan does not
+    /// write must stay as they are (9.9 items 3 and 5), and the digest of those sectors
+    /// when planned ([`kept_digest`]).
+    kept_ranges: Vec<(u64, u64)>,
+    kept_digest: u64,
 }
 
 impl TextRewritePlan {
@@ -732,7 +752,8 @@ impl TextRewritePlan {
         self.master_text_channel_count
     }
 
-    /// The text channel counts of each area with an edit, in slot order (9.8 item 3).
+    /// The text channel counts of every edited slot, whatever its edits, in slot order
+    /// (9.8 item 3). A slot without edits is not listed.
     pub fn area_channels(&self) -> &[AreaChannels] {
         &self.areas
     }
@@ -795,19 +816,21 @@ impl<R: Read + Seek> Disc<R> {
 
 /// Plans a text rewrite of `image` (specification 9) without writing to it.
 ///
-/// It reads the TOC again (9.4 item 1), the three master TOC copies and both TOC copies
+/// It reads the TOC again (9.4 item 1) as a reader that does not recover, whatever
+/// [`crate::ImageOptions::with_toc_recovery`] `image` was opened with, the three master TOC copies and both TOC copies
 /// of each edited area, then checks, in the order of 9.4: the sector format (9.2), the
 /// targets (9.1 item 4), the copies (9.4 items 4 and 5), the sectors to be written
-/// (item 6), the containers (items 7 and 8). It then encodes each new value (9.7) and
-/// packs each edited container (9.5), checking that it fits (9.6). Containers without an
-/// edit are not part of the plan.
+/// (item 6), the containers (items 7 and 8), the characters of each new value (item 9,
+/// 9.7), and the size of each edited container, packed (item 10, 9.5 and 9.6). Containers
+/// without an edit are not part of the plan.
 ///
 /// # Errors
 ///
 /// - [`Error::TextRewriteRefused`] with the refusal of 9.10 that applies: the first of
 ///   9.4's checks that fails, then unrepresentable characters, then text that does not
 ///   fit.
-/// - The rejections of specification 7, 7.7.1, if the image is not readable (9.4 item 1).
+/// - The rejections of specification 7, 7.7.1, if the image is not readable (9.4 item 1)
+///   without TOC recovery: also for an image a [`Disc`] opened with recovery reads.
 /// - [`Error::Io`] if the reader fails other than by a missing or unreadable sector,
 ///   [`Error::Cancelled`] if cancellation was requested.
 pub fn plan<R: Read + Seek>(image: &mut Image<R>, edits: &[TextEdit]) -> Result<TextRewritePlan, Error> {
@@ -859,8 +882,10 @@ struct Present<'a> {
 }
 
 fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<TextRewritePlan, Error> {
-    // 9.4 item 1: the image as a reader reads it.
-    let (toc, _, _, _) = toc::read_toc(img)?;
+    // 9.4 item 1: the image as a reader that does not recover reads it (specification 1,
+    // 1.5.3 item 7), whatever recovery `img` was opened with: an image that only recovery
+    // reads is refused with the error of such a reader.
+    let (toc, _, _, _) = toc::read_toc(img, false)?;
 
     // Item 2 (9.2).
     match toc.sector_format {
@@ -905,7 +930,12 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         let ptr = toc.master.pointer(slot);
         let t = usize::from(ptr.toc_sectors);
         let Some(z) = read_run(img, u64::from(ptr.toc1_lsn), t)? else {
+            // Every copy that fails is named (9.4 item 5): a TOC-2 that can't be read
+            // either is named by itself.
             copies.push(TocCopyIssue { copy: TocCopy::Toc1(slot), unreadable: true });
+            if ptr.toc2_lsn != 0 && read_run(img, u64::from(ptr.toc2_lsn), t)?.is_none() {
+                copies.push(TocCopyIssue { copy: TocCopy::Toc2(slot), unreadable: true });
+            }
             continue;
         };
         if ptr.toc2_lsn != 0 {
@@ -934,10 +964,11 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         return Err(TextRewriteRefusal::TocCopiesDiffer { copies }.into());
     }
 
-    // The edited containers that exist, with the LSNs of their copies and their sector.
+    // The edited containers that exist, with the LSNs of their copies and their sector, in
+    // the order of the report lists (9.10): disc, then each slot's area and tracks.
     let edited: Vec<TextContainer> = {
         let mut v: Vec<TextContainer> = edits.iter().map(|e| e.target.container()).collect();
-        v.sort_unstable();
+        v.sort_unstable_by_key(|&c| report_order(c));
         v.dedup();
         v
     };
@@ -955,6 +986,7 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
                         area: None,
                     });
                 } else {
+                    // Its sectors are still checked by item 6.
                     missing.push(c);
                 }
             }
@@ -975,9 +1007,16 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         }
     }
 
-    // Item 6: the sectors to be written overlap nothing else.
-    // TODO(sacd-spec#59): which structures 9.4 item 6 counts is read here conservatively.
-    let mut layout = overlaps(&toc, &present);
+    // Item 6: the sectors to be written overlap nothing else. A disc text edit always has
+    // its three sectors here; a track text edit without `SACDTTxt` has none.
+    let mut writes: Vec<ToWrite> = present
+        .iter()
+        .map(|p| ToWrite { container: p.container, lsns: p.lsns.clone(), slot: p.area.map(|a| a.slot) })
+        .collect();
+    if missing.contains(&TextContainer::Disc) {
+        writes.insert(0, ToWrite { container: TextContainer::Disc, lsns: vec![511, 521, 531], slot: None });
+    }
+    let mut layout = overlaps(&toc, &areas, &edited, &writes);
     if !layout.is_empty() {
         return Err(TextRewriteRefusal::LayoutUnsupported { issues: layout }.into());
     }
@@ -1002,9 +1041,8 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         return Err(TextRewriteRefusal::LayoutUnsupported { issues: layout }.into());
     }
 
-    // 9.7: every new value, encoded in its container's character set.
-    // TODO(sacd-spec#59): 9.7.4 and 9.6 don't say which refusal comes first when both apply;
-    // characters are checked first, since 9.6 needs the encoded bytes.
+    // Item 9 (9.7): every new value, encoded in its container's character set. It comes
+    // before item 10: a value without an encoding has no size, so nothing is packed.
     let mut bad = Vec::new();
     let mut fields = Vec::with_capacity(edits.len());
     for e in edits {
@@ -1029,10 +1067,12 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         });
     }
     if !bad.is_empty() {
+        // 9.10: disc first, then each slot; within a container by item, then character.
+        bad.sort_by_key(|u| (report_order(u.target.container()), item_order(u.target), u.index));
         return Err(TextRewriteRefusal::UnrepresentableCharacter { characters: bad }.into());
     }
 
-    // 9.5 and 9.6: pack every edited container, then check every one fits.
+    // Item 10 (9.5 and 9.6): pack every edited container, then check every one fits.
     let mut overflows = Vec::new();
     let mut item_counts = Vec::new();
     let mut containers = Vec::new();
@@ -1109,6 +1149,24 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         return Err(TextRewriteRefusal::DoesNotFit { overflows, item_counts }.into());
     }
 
+    // 9.9 item 5: the TOC sectors that are not written, for the verify to compare with
+    // the input. Those of every used slot, edited or not: the copies of an unedited slot
+    // are not compared with each other, only with what they were (9.4 item 5).
+    let mut kept_ranges = vec![(u64::from(MASTER_TOC_LSN), 30)];
+    for slot in Slot::ALL {
+        let ptr = toc.master.pointer(slot);
+        if !ptr.is_used() {
+            continue;
+        }
+        for lsn in [ptr.toc1_lsn, ptr.toc2_lsn] {
+            if lsn != 0 {
+                kept_ranges.push((u64::from(lsn), u64::from(ptr.toc_sectors)));
+            }
+        }
+    }
+    let written: Vec<u64> = containers.iter().flat_map(|c| c.lsns.iter().copied()).collect();
+    let kept_digest = kept_digest(img, &kept_ranges, &written)?;
+
     Ok(TextRewritePlan {
         format: toc.sector_format,
         image_len: img.len(),
@@ -1124,7 +1182,36 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         containers,
         fields,
         track_counts: Slot::ALL.map(|slot| toc.area(slot).map(|a| a.tracks.len())),
+        kept_ranges,
+        kept_digest,
     })
+}
+
+/// FNV-1a (64-bit) of every sector of `ranges` that is not in `written`, range by range:
+/// each sector's LSN, then its 2048 bytes, or the LSN alone if it is not in the image or
+/// can't be read. One sector is read at a time.
+fn kept_digest<R: Read + Seek>(
+    img: &mut Image<R>,
+    ranges: &[(u64, u64)],
+    written: &[u64],
+) -> Result<u64, Error> {
+    let mut buf = vec![0u8; SECTOR_SIZE];
+    let mut h = in_place::FNV_START;
+    for &(first, count) in ranges {
+        for lsn in first..first.saturating_add(count) {
+            if written.contains(&lsn) {
+                continue;
+            }
+            h = in_place::fnv(h, &lsn.to_le_bytes());
+            match img.read_into(lsn, &mut buf) {
+                Ok(ReadOutcome::Ok) => h = in_place::fnv(h, &buf),
+                Ok(ReadOutcome::OutOfRange) => {}
+                Err(e) if is_unreadable_error(&e) => {}
+                Err(e) => return Err(Error::Io(e)),
+            }
+        }
+    }
+    Ok(h)
 }
 
 /// 9.1 item 4: every target names an existing area and track, once.
@@ -1172,11 +1259,48 @@ fn read_run<R: Read + Seek>(img: &mut Image<R>, lsn: u64, count: usize) -> Resul
     }
 }
 
-/// 9.4 item 6: each sector to be written lies in its own TOC copy only, and no two writes
-/// share a sector. The structures it must stay out of are every master TOC copy, every
-/// TOC copy of a used slot, and the audio range of every area (each a range of LSNs); a
-/// sector may lie only in the copy it is the container's sector of.
-fn overlaps(toc: &Toc, present: &[Present<'_>]) -> Vec<LayoutIssue> {
+/// The order of the report lists of specification 9, 9.10: the disc, then slot `2ch`, then
+/// `mch`, and in a slot its area text before its track text.
+fn report_order(c: TextContainer) -> (usize, usize) {
+    let slot = |s: Slot| Slot::ALL.iter().position(|&x| x == s).unwrap_or(0) + 1;
+    match c {
+        TextContainer::Disc => (0, 0),
+        TextContainer::Area(s) => (slot(s), 0),
+        TextContainer::Tracks(s) => (slot(s), 1),
+    }
+}
+
+/// The order of an edit's item within its container (9.10): the item index, or for track
+/// text the track number, then the item type.
+fn item_order(t: TextTarget) -> (u32, u8) {
+    match t {
+        TextTarget::Disc(item) => (u32::try_from(item_index(DiscTextItem::ALL, item)).unwrap_or(u32::MAX), 0),
+        TextTarget::Area(_, item) => {
+            (u32::try_from(item_index(AreaTextItem::ALL, item)).unwrap_or(u32::MAX), 0)
+        }
+        TextTarget::Track { track, item, .. } => (track, item.type_byte()),
+    }
+}
+
+/// The sectors an edited container writes (9.9 item 2), for 9.4 item 6.
+struct ToWrite {
+    container: TextContainer,
+    lsns: Vec<u64>,
+    /// The slot of an area or track text container.
+    slot: Option<Slot>,
+}
+
+/// 9.4 item 6. The ranges are the three master TOC copies, TOC-1 and TOC-2 of every used
+/// slot (edited or not, skipped or not), and the audio range of every area the reader
+/// yields. The check fails if (a) a sector to be written lies in any range but its own
+/// copy's, (b) a sector is written twice, or (c) TOC-1 and TOC-2 of an edited slot share a
+/// sector, whether or not one is written. Nothing else is checked.
+fn overlaps(
+    toc: &Toc,
+    areas: &[EditedArea],
+    edited: &[TextContainer],
+    writes: &[ToWrite],
+) -> Vec<LayoutIssue> {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Owner {
         Master(u8),
@@ -1206,20 +1330,38 @@ fn overlaps(toc: &Toc, present: &[Present<'_>]) -> Vec<LayoutIssue> {
         ));
     }
     let mut issues = Vec::new();
+    // (c): named on the slot's first edited container, at the first shared sector.
+    for a in areas {
+        if a.toc2_lsn == 0 {
+            continue;
+        }
+        let t = u64::from(toc.master.pointer(a.slot).toc_sectors);
+        let shared = a.toc1_lsn.max(a.toc2_lsn);
+        if shared < (a.toc1_lsn + t).min(a.toc2_lsn + t) {
+            if let Some(&container) = edited
+                .iter()
+                .find(|c| matches!(c, TextContainer::Area(s) | TextContainer::Tracks(s) if *s == a.slot))
+            {
+                issues.push(LayoutIssue { container, problem: LayoutProblem::SectorOverlap { lsn: shared } });
+            }
+        }
+    }
+    // (a) and (b).
     let mut written: Vec<u64> = Vec::new();
-    for p in present {
-        let c = p.container;
-        for (k, &lsn) in p.lsns.iter().enumerate() {
+    for w in writes {
+        for (k, &lsn) in w.lsns.iter().enumerate() {
             let copy = u8::try_from(k + 1).unwrap_or(u8::MAX);
-            let home = match (c, p.area) {
-                (TextContainer::Disc, _) => Owner::Master(copy),
-                (_, Some(a)) => Owner::Copy(a.slot, copy),
-                (_, None) => continue,
+            let home = match w.slot {
+                None => Owner::Master(copy),
+                Some(slot) => Owner::Copy(slot, copy),
             };
             let elsewhere =
                 ranges.iter().any(|&(start, end, owner)| owner != home && (start..end).contains(&lsn));
             if elsewhere || written.contains(&lsn) {
-                issues.push(LayoutIssue { container: c, problem: LayoutProblem::SectorOverlap { lsn } });
+                issues.push(LayoutIssue {
+                    container: w.container,
+                    problem: LayoutProblem::SectorOverlap { lsn },
+                });
             }
             written.push(lsn);
         }
@@ -1513,7 +1655,8 @@ mod tests {
         assert_eq!(TextContainer::Area(Slot::TwoChannel).limit_bytes(), 1896);
         assert_eq!(TextContainer::Tracks(Slot::Multichannel).limit_bytes(), 1528);
         assert_eq!(TextContainer::Area(Slot::TwoChannel).to_string(), "area:2ch");
-        assert_eq!(TextContainer::Tracks(Slot::Multichannel).to_string(), "tracks:multichannel");
+        assert_eq!(TextContainer::Tracks(Slot::Multichannel).to_string(), "tracks:mch");
+        assert_eq!(TocCopy::Toc1(Slot::Multichannel).to_string(), "mch:toc1");
         assert_eq!(TocCopy::Master(2).to_string(), "master-copy-2");
         assert_eq!(TocCopy::Toc2(Slot::TwoChannel).to_string(), "2ch:toc2");
     }

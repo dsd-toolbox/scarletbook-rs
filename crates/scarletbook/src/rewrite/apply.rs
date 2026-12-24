@@ -76,9 +76,13 @@ pub enum VerifyProblem {
         /// The sector's LSN.
         lsn: u64,
     },
-    /// A master TOC copy, or an area's TOC-2, can't be read in full or differs from copy 1
-    /// or TOC-1. When an area's copies differ, its TOC-2 is named.
+    /// A master TOC copy, or the TOC-2 of an edited area, can't be read in full or differs
+    /// from copy 1 or TOC-1. When an area's copies differ, its TOC-2 is named.
     CopyDiffers(TocCopyIssue),
+    /// A TOC sector the plan does not write no longer holds the bytes it held when
+    /// planned: a sector of a master TOC copy, or of TOC-1 or TOC-2 of any used slot,
+    /// edited or not (9.9 items 3 and 5).
+    OtherSectorsChanged,
 }
 
 impl fmt::Display for VerifyProblem {
@@ -91,6 +95,7 @@ impl fmt::Display for VerifyProblem {
             VerifyProblem::SectorDiffers { lsn } => write!(f, "sector {lsn} is not as planned"),
             VerifyProblem::CopyDiffers(i) if i.unreadable => write!(f, "{} can't be read", i.copy),
             VerifyProblem::CopyDiffers(i) => write!(f, "{} differs", i.copy),
+            VerifyProblem::OtherSectorsChanged => write!(f, "TOC sectors the plan does not write changed"),
         }
     }
 }
@@ -126,11 +131,11 @@ pub enum TextRewriteFailure {
         /// Every problem found.
         problems: Vec<VerifyProblem>,
     },
-    /// In place: a TOC copy that the verify compares can't be read, or differs from its
-    /// TOC-1, in an area the plan does not compare because it has no edit (9.4 item 5),
-    /// so the rewrite's verify would fail. Nothing was written. With
-    /// [`TextRewritePlan::apply_to_copy`] the same image fails its verify, and no target
-    /// is left.
+    /// No longer returned. It refused, in place, an image whose area without edits had
+    /// TOC copies that differ or can't be read, when the verify compared those copies too.
+    /// Specification 9 (9.4 item 5, 9.9 item 5) now rules that such an area is no reason
+    /// to refuse: the verify compares the copies of edited areas only, and those of the
+    /// other areas with what they were.
     #[error("TOC copies differ: {}", list(.copies.iter().map(|c| &c.copy)))]
     #[non_exhaustive]
     TocCopiesDiffer {
@@ -410,11 +415,15 @@ impl TextRewritePlan {
     /// - every edited item reads back equal to its requested value, character for
     ///   character, or is absent if removed;
     /// - every sector the plan writes holds the planned bytes (9.9 item 2);
-    /// - master TOC copies 2 and 3 are byte for byte copy 1, and the TOC-2 of every area
-    ///   that has one is byte for byte its TOC-1.
+    /// - master TOC copies 2 and 3 are byte for byte copy 1, and the TOC-2 of every edited
+    ///   area that has one is byte for byte its TOC-1;
+    /// - every other sector of the master TOC copies and of TOC-1 and TOC-2 of every used
+    ///   slot, edited or not, holds what it held when planned (compared through a 64-bit
+    ///   FNV-1a digest that the plan keeps).
     ///
-    /// The last check covers areas without edits too, whose copies a plan does not compare
-    /// (9.4 item 5): a rewrite of an image where they differ fails its verify.
+    /// The copies of an area without edits are not compared with each other (9.4 item 5):
+    /// if they differed in the input, they differ in the same way, and that is no failure.
+    /// Audio sectors are not read: a rewrite copies them, or leaves them, as they are.
     ///
     /// # Errors
     ///
@@ -426,7 +435,9 @@ impl TextRewritePlan {
     }
 
     pub(super) fn verify_problems<R: Read + Seek>(&self, image: R) -> Result<Vec<VerifyProblem>, Error> {
-        let mut disc = match Disc::options().with_format(self.format).open(image) {
+        // As a reader without TOC recovery: specification 9 reads the master TOC at LSN 510
+        // (specification 1, 1.5.3 item 7), so a target whose LSN 510 cannot be used does not open.
+        let mut disc = match Disc::options().with_format(self.format).with_toc_recovery(false).open(image) {
             Ok(d) => d,
             Err(Error::Io(e)) => return Err(Error::Io(e)),
             Err(e) => return Ok(vec![VerifyProblem::DoesNotOpen { reason: e.to_string() }]),
@@ -475,24 +486,27 @@ impl TextRewritePlan {
                     .push(VerifyProblem::CopyDiffers(TocCopyIssue { copy: TocCopy::Master(n), unreadable }));
             }
         }
-        problems.extend(area_copy_issues(&mut disc)?.into_iter().map(VerifyProblem::CopyDiffers));
+        let edited: Vec<Slot> = self.areas.iter().map(|a| a.slot).collect();
+        problems.extend(area_copy_issues(&mut disc, &edited)?.into_iter().map(VerifyProblem::CopyDiffers));
+        let written: Vec<u64> = self.changed_lsns();
+        if super::kept_digest(disc.image_mut(), &self.kept_ranges, &written)? != self.kept_digest {
+            problems.push(VerifyProblem::OtherSectorsChanged);
+        }
         disc.image_mut().release_buffer();
         Ok(problems)
     }
 }
 
-/// The TOC copies of every area `disc` yields that has a TOC-2, edited or not, that can't
-/// be read or differ (the TOC-2 is named when they differ), for the verify (9.9 item 5)
-/// and, before an in-place rewrite writes anything, to refuse one whose verify would fail.
-///
-/// TODO(sacd-spec#60): 9.9 item 5 is read as covering every area's copies, edited or not;
-/// 9.4 item 5 compares only the edited areas' copies before writing.
-pub(super) fn area_copy_issues<R: Read + Seek>(disc: &mut Disc<R>) -> Result<Vec<TocCopyIssue>, Error> {
+/// The TOC copies of every area of `edited` that `disc` yields and that has a TOC-2, that
+/// can't be read or differ (the TOC-2 is named when they differ), for the verify (9.9 item
+/// 5). The copies of an area without edits are not compared with each other.
+fn area_copy_issues<R: Read + Seek>(disc: &mut Disc<R>, edited: &[Slot]) -> Result<Vec<TocCopyIssue>, Error> {
     let toc = disc.toc();
-    // The copies of each area the reader yields, as (slot, TOC-1, TOC-2, size).
+    // The copies of each edited area the reader yields, as (slot, TOC-1, TOC-2, size).
     let areas: Vec<(Slot, u64, u64, usize)> = toc
         .areas
         .iter()
+        .filter(|a| edited.contains(&a.slot))
         .map(|a| {
             let ptr = toc.master.pointer(a.slot);
             (a.slot, u64::from(ptr.toc1_lsn), u64::from(ptr.toc2_lsn), usize::from(ptr.toc_sectors))

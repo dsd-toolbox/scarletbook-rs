@@ -101,7 +101,8 @@ jobs:
             macos: "10.12"
             platform: macOS 10.12 or later on x86_64
           - target: aarch64-apple-darwin
-            os: macos-15
+            # macos-26 for now: macos-15 runners were not being assigned (2026-12-24, #548).
+            os: macos-26
             macos: "11.0"
             platform: macOS 11.0 or later on arm64
           - target: x86_64-pc-windows-gnu

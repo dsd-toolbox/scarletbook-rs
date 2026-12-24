@@ -74,6 +74,31 @@ same = rc.versions(metadata(**{"scarletbook-pcm": "0.7.1", "scarletbook": "0.7.1
 check("a shared version publishes all three", rc.classify(same, index(**seen)),
       ([], ["scarletbook-pcm", "scarletbook", "scarletbook-ffi"], []))
 
+# Release candidates (#555). A version is looked up as the exact string, so a candidate and
+# its final are two versions, and a candidate newer than the manifest's version (main back at
+# an older final, e.g. 1.5.0 while crates.io's newest is 1.5.1-rc.1) changes nothing.
+cand = {"scarletbook-pcm": ["0.7.0"], "scarletbook": ["1.5.0", "1.5.1-rc.1"],
+        "scarletbook-ffi": ["1.5.0", "1.5.1-rc.1"]}
+
+
+def manifest(version):
+    return rc.versions(metadata(**{"scarletbook-pcm": "0.7.0", "scarletbook": version,
+                                   "scarletbook-ffi": version}))
+
+
+check("a candidate publishes", rc.classify(manifest("1.5.1-rc.2"), index(**cand)),
+      (["scarletbook-pcm"], ["scarletbook", "scarletbook-ffi"], []))
+check("a re-run of a candidate skips it", rc.classify(manifest("1.5.1-rc.1"), index(**cand)),
+      (["scarletbook-pcm", "scarletbook", "scarletbook-ffi"], [], []))
+check("the final after its candidate publishes", rc.classify(manifest("1.5.1"), index(**cand)),
+      (["scarletbook-pcm"], ["scarletbook", "scarletbook-ffi"], []))
+check("an older final than the newest candidate is skipped",
+      rc.classify(manifest("1.5.0"), index(**cand)),
+      (["scarletbook-pcm", "scarletbook", "scarletbook-ffi"], [], []))
+check("a candidate of a crate not on crates.io is new",
+      rc.classify(manifest("1.5.1-rc.1"), index(**{"scarletbook-pcm": ["0.7.0"]})),
+      (["scarletbook-pcm"], [], ["scarletbook", "scarletbook-ffi"]))
+
 try:
     rc.classify(v, lambda url: (503, ""))
     check("index error raises", "no error", "RuntimeError")
@@ -151,6 +176,19 @@ check("a pin of a version published earlier matches crates.io",
       rc.check_lock("scarletbook-ffi-1.0.1.crate",
                     lock(**{"scarletbook": ("1.0.1", "sum-scarletbook-1.0.1")}), {},
                     index(**{"scarletbook": ["1.0.1"]})), [])
+
+# A candidate's packing (#555): ffi pins `=1.5.1-rc.1`, packed beside it; the packed file's
+# name carries the suffix, and the candidate's final 1.5.1 is a different version.
+with tempfile.TemporaryDirectory() as cand_dir:
+    sb = crate_file(cand_dir, "scarletbook", "1.5.1-rc.1", lock())
+    crate_file(cand_dir, "scarletbook-ffi", "1.5.1-rc.1",
+               lock(**{"scarletbook-pcm": ("0.7.0", PCM_INDEX), "scarletbook": ("1.5.1-rc.1", sb)}))
+    check("a candidate's packing pins the packed candidate", rc.lockcheck(cand_dir, registry), [])
+check("a candidate on crates.io does not stand in for its final",
+      rc.check_lock("scarletbook-ffi-1.5.1.crate", lock(**{"scarletbook": ("1.5.1", "x")}), {},
+                    index(**{"scarletbook": ["1.5.1-rc.1"]})),
+      ["scarletbook-ffi-1.5.1.crate: pins scarletbook 1.5.1, which is neither on crates.io "
+       "nor packed with it"])
 
 print(f"{failures} failures")
 sys.exit(1 if failures else 0)

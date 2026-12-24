@@ -55,7 +55,9 @@ pub enum SbStatus {
     MasterTocTruncated = -2,
     /// Rejected: `master-toc-version-unsupported`.
     MasterTocVersionUnsupported = -3,
-    /// Rejected: `no-audio-areas`.
+    /// Rejected: `no-audio-areas`. Also when every area was skipped after an area TOC read
+    /// that failed with an I/O error (specification 1, 1.3 item 5): the message then names
+    /// the I/O error.
     NoAudioAreas = -4,
     /// Track refused: `channel-count-unsupported`.
     ChannelCountUnsupported = -5,
@@ -362,7 +364,9 @@ pub struct SbWarning {
     pub slot: i32,
     /// Track number, or 0 if the warning concerns no track.
     pub track: u32,
-    /// The diagnostic code of specification 7 (a static string).
+    /// The diagnostic code of specification 7 (a static string). The TOC recovery that
+    /// is on by default adds `master-toc-copy-used` (with `lsn`) and `area-toc2-used`
+    /// (with `slot`, `lsn` -1 and `track` 0).
     pub code: *const c_char,
 }
 
@@ -802,6 +806,8 @@ impl From<Error> for Failure {
             Error::RejectedAfterIo { rejection, .. } => match **rejection {
                 Error::MasterTocTruncated => SbStatus::MasterTocTruncated,
                 Error::MasterTocVersionUnsupported { .. } => SbStatus::MasterTocVersionUnsupported,
+                // Every area skipped after an area TOC read failed (specification 3, 3.2).
+                Error::NoAudioAreas => SbStatus::NoAudioAreas,
                 _ => SbStatus::NotScarletbook,
             },
             Error::ChannelCountUnsupported { .. } => SbStatus::ChannelCountUnsupported,
@@ -2618,6 +2624,7 @@ fn warning_code(code: WarningCode) -> &'static CStr {
         WarningCode::MasterTocCopiesDiffer => c"master-toc-copies-differ",
         WarningCode::SampleFrequencyUnknown => c"sample-frequency-unknown",
         WarningCode::MasterTocCopyUsed => c"master-toc-copy-used",
+        WarningCode::AreaToc2Used => c"area-toc2-used",
         _ => c"unknown",
     }
 }

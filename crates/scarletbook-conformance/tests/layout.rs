@@ -21,7 +21,11 @@ fn corpus_area_layouts() {
         let id = case["id"].as_str().unwrap_or("?");
         let Some(want) = case["expected"]["toc"]["areas"].as_array() else { continue };
         let file = File::open(dir.join("images").join(format!("{id}.iso"))).unwrap();
-        let disc = Disc::open(BufReader::new(file)).unwrap_or_else(|e| panic!("{id}: {e}"));
+        // The areas of `manifest.json`: those of a reader that does not recover.
+        let disc = Disc::options()
+            .with_toc_recovery(false)
+            .open(BufReader::new(file))
+            .unwrap_or_else(|e| panic!("{id}: {e}"));
         assert_eq!(disc.toc().areas.len(), want.len(), "{id}");
         for w in want {
             let slot = Slot::ALL.into_iter().find(|s| s.name() == w["slot"]).unwrap();

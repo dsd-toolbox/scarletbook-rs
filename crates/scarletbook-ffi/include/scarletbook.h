@@ -471,7 +471,9 @@ enum SbStatus
    */
   SB_STATUS_MASTER_TOC_VERSION_UNSUPPORTED = -3,
   /*
-   Rejected: `no-audio-areas`.
+   Rejected: `no-audio-areas`. Also when every area was skipped after an area TOC read
+   that failed with an I/O error (specification 1, 1.3 item 5): the message then names
+   the I/O error.
    */
   SB_STATUS_NO_AUDIO_AREAS = -4,
   /*
@@ -1823,7 +1825,9 @@ typedef struct SbWarning {
    */
   uint32_t track;
   /*
-   The diagnostic code of specification 7 (a static string).
+   The diagnostic code of specification 7 (a static string). The TOC recovery that
+   is on by default adds `master-toc-copy-used` (with `lsn`) and `area-toc2-used`
+   (with `slot`, `lsn` -1 and `track` 0).
    */
   const char *code;
 } SbWarning;

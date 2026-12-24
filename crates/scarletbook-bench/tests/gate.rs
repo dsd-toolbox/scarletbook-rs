@@ -15,10 +15,20 @@ fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus")
 }
 
-fn cases() -> Vec<Value> {
-    let m: Value =
-        serde_json::from_str(&std::fs::read_to_string(corpus().join("manifest.json")).unwrap()).unwrap();
+fn manifest(name: &str) -> Vec<Value> {
+    let m: Value = serde_json::from_str(&std::fs::read_to_string(corpus().join(name)).unwrap()).unwrap();
     m["cases"].as_array().unwrap().clone()
+}
+
+/// The cases of `manifest.json` as a recovering reader (`bench`, with the reader's default
+/// TOC recovery) is checked with them: the entry of the case that is also in
+/// `recovery-manifest.json` is replaced by that one (corpus README, "Recovery manifest").
+fn cases() -> Vec<Value> {
+    let recovery = manifest("recovery-manifest.json");
+    manifest("manifest.json")
+        .into_iter()
+        .map(|case| recovery.iter().find(|r| r["id"] == case["id"]).cloned().unwrap_or(case))
+        .collect()
 }
 
 fn bench(args: &[&str]) -> std::process::Output {

@@ -139,6 +139,13 @@ impl ImageOptions {
     /// each sector format in turn, when it finds none at LSN 510. If no copy can be used, the
     /// image is rejected as it is without recovery.
     ///
+    /// An area whose TOC-1 is read but has neither the `TWOCHTOC` nor the `MULCHTOC`
+    /// signature is read from its TOC-2 when that is read and has one (specification 3,
+    /// 3.2.1), with the warnings [`WarningCode::AreaToc2Used`](crate::WarningCode::AreaToc2Used)
+    /// and `area-toc-copies-differ` for its slot, and not `area-signature-invalid`;
+    /// [`Area::toc_lsn`](crate::toc::Area::toc_lsn) is then the TOC-2 LSN. Only the signature
+    /// decides: a TOC-1 with a valid signature is used, whatever else is wrong with it.
+    ///
     /// A disc whose first copy can be used reads exactly as without recovery: the same
     /// values, warnings and reads. `false` gives the strict reader of specification 1,
     /// 1.5.1 item 2, which reads the master TOC from LSN 510 only.
@@ -146,12 +153,14 @@ impl ImageOptions {
     /// Reads that fail with an I/O error (specification 1, 1.3 item 5), for example
     /// [`crate::read_at::unreadable_error`] from a damaged medium, count as missing sectors
     /// with recovery: a signature that cannot be read is not found, and a copy that cannot
-    /// be read is not usable, so the next one is tried. If the image is rejected after such a
-    /// read, the rejection is [`Error::RejectedAfterIo`]: the rejection code the failed reads
-    /// give as missing sectors (`not-scarletbook` if no signature was found,
-    /// `master-toc-truncated` if LSN 510 could not be read) as [`Error::code`], with the
-    /// first I/O error as its source, since the error may be temporary. Without recovery the
-    /// first read error is returned at once, as [`Error::Io`].
+    /// be read is not usable, so the next one is tried, and an area TOC copy that cannot be
+    /// read gives `area-toc1-unreadable` or `area-toc2-unreadable` (specification 3, 3.2). If
+    /// the image is rejected after such a read, the rejection is [`Error::RejectedAfterIo`]:
+    /// the rejection code the failed reads give as missing sectors (`not-scarletbook` if no
+    /// signature was found, `master-toc-truncated` if LSN 510 could not be read,
+    /// `no-audio-areas` if every area was skipped) as [`Error::code`], with the first I/O
+    /// error as its source, since the error may be temporary. Without recovery the first
+    /// read error is returned at once, as [`Error::Io`].
     pub fn with_toc_recovery(mut self, recover: bool) -> Self {
         self.toc_recovery = recover;
         self

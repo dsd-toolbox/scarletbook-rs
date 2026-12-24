@@ -79,8 +79,9 @@ pub enum Error {
     #[error("{rejection} (after a read error: {io})")]
     #[non_exhaustive]
     RejectedAfterIo {
-        /// The rejection: [`Error::NotScarletbook`], [`Error::MasterTocTruncated`] or
-        /// [`Error::MasterTocVersionUnsupported`].
+        /// The rejection: [`Error::NotScarletbook`], [`Error::MasterTocTruncated`],
+        /// [`Error::MasterTocVersionUnsupported`], or [`Error::NoAudioAreas`] when every area
+        /// was skipped after an area TOC read failed (specification 3, 3.2).
         rejection: Box<Error>,
         /// The first read that failed with an I/O error.
         #[source]
@@ -370,6 +371,10 @@ pub enum WarningCode {
     /// [`Warning::lsn`], because LSN 510 to 519 cannot be used (a recovering reader,
     /// specification 1, 1.5.3; [`crate::ImageOptions::with_toc_recovery`]). Reported once.
     MasterTocCopyUsed,
+    /// The area's TOC-2 was used because its TOC-1 was read but has no valid signature (a
+    /// recovering reader, specification 3, 3.2.1; [`crate::ImageOptions::with_toc_recovery`]).
+    /// [`Warning::slot`] is the area's slot; `area-signature-invalid` is not reported.
+    AreaToc2Used,
 }
 
 impl WarningCode {
@@ -395,6 +400,7 @@ impl WarningCode {
             WarningCode::MasterTocCopiesDiffer => "master-toc-copies-differ",
             WarningCode::SampleFrequencyUnknown => "sample-frequency-unknown",
             WarningCode::MasterTocCopyUsed => "master-toc-copy-used",
+            WarningCode::AreaToc2Used => "area-toc2-used",
         }
     }
 

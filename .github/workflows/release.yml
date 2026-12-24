@@ -50,6 +50,12 @@ name: Release
 # or benchkit) could alter the archives or the packed crates, and `release` would then attest
 # and upload them, and `publish` publish them, as they are.
 #
+# A release candidate (#555) is a tag vX.Y.Z-rc.N (N from 1, no leading zero) on a workspace
+# version X.Y.Z-rc.N: everything above runs as for a final release (all 28 assets, the
+# attestation, crates.io through trusted publishing), and the GitHub release is created as a
+# pre-release whose notes say it is a release candidate. `preflight` stops a tag of any other
+# form (docs/releases.md, "Release candidates"). quickstart.yml skips a candidate's run.
+#
 # The release notes start with the tag's section of CHANGELOG.md (`## [<version>] - <date>`);
 # the release stops if there is none, so the Unreleased section must be renamed for the
 # version in the commit that is tagged.
@@ -101,6 +107,11 @@ jobs:
         run: python3 -I .github/scripts/release-source-check.py "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$DEFAULT_BRANCH"
       - name: The tag matches the crate version and has a CHANGELOG.md section
         run: |
+          # A final release vX.Y.Z or a release candidate vX.Y.Z-rc.N (#555); no other form.
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is neither vX.Y.Z nor a release candidate vX.Y.Z-rc.N"
+            exit 1
+          fi
           version=$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
           if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "::error::tag $GITHUB_REF_NAME does not match the workspace version $version"
@@ -126,12 +137,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout only; nothing here writes, signs or publishes
+    outputs:
+      prerelease: ${{ steps.tag.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal && rustup default "$RUST_STABLE"
       - name: The tag matches the crate version
+        id: tag
         run: |
           version=$(cargo metadata --no-deps --format-version 1 --locked \
             | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "scarletbook-bench"))')
@@ -140,6 +154,12 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          # A release candidate (#555), the only tag with a `-` that preflight lets through.
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: The tag has a CHANGELOG.md section
         run: python3 -I .github/scripts/changelog-section.py CHANGELOG.md "$VERSION" > changelog-notes.md
       - name: Fetch the C library packages
@@ -255,8 +275,15 @@ jobs:
           # The gate above already stopped the release on a runner that is not x86-64-v3.
           smoke "bench-$VERSION-x86-64-v3-linux"
       - name: Release notes
+        env:
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
         run: |
           {
+            if [[ "$PRERELEASE" == true ]]; then
+              final=${VERSION%-rc.*}
+              echo "**Release candidate** for scarletbook $final, published for consumers to test before the final release (docs/releases.md, \"Release candidates\"). Cargo selects it only for a requirement that names a pre-release, such as \`scarletbook = \"=$VERSION\"\`; a requirement such as \`\"${final%.*}\"\` or \`\"=$final\"\` never does. The final release differs from its last candidate only in the version lines and the changelog date."
+              echo
+            fi
             cat changelog-notes.md
             echo
             echo "## Assets"
@@ -365,9 +392,13 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
+          # A release candidate (#555) is a GitHub pre-release, which is never marked latest.
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "scarletbook ${GITHUB_REF_NAME#v}" \
-            --verify-tag --notes-file release-notes.md dist/*.tar.gz dist/*.sha256
+            --verify-tag "${flags[@]}" --notes-file release-notes.md dist/*.tar.gz dist/*.sha256
 
   # crates.io, after everything above passed (issue #249). Dependency order: scarletbook-ffi
   # depends on the other two at their exact versions. Idempotent: a version already on

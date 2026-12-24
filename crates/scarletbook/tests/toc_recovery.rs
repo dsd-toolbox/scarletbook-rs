@@ -575,8 +575,9 @@ fn toc1_bad_signature_uses_toc2() {
     let (mut base, toc2, _) = two_slots();
     // The 2-channel slot's TOC-2 is a multichannel TOC: the kind shows which copy is read.
     area_toc(&mut base, toc2)[..8].copy_from_slice(b"MULCHTOC");
-    // A zeroed signature and a signature one byte off.
-    for damage in [&[0u8; 8][..], &b"TWOCHTOd"[..]] {
+    // A zeroed signature and, not under Miri (the same path), a signature one byte off.
+    let damages: &[&[u8]] = if cfg!(miri) { &[&[0; 8]] } else { &[&[0; 8], b"TWOCHTOd"] };
+    for &damage in damages {
         let mut plain = base.clone();
         area_toc(&mut plain, AREA_TOC_LSN)[..8].copy_from_slice(damage);
         for &format in formats() {

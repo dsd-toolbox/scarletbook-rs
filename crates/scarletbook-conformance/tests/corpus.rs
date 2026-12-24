@@ -90,9 +90,9 @@ const RECOVERED_FIGURES: (usize, usize, usize) = (460, 666, 1332);
 
 /// What `recovery-manifest.json` has a recovering reader compare: in the 5 master TOC cases
 /// that are read (recovery-master-none is rejected), 17 tracks, 23 play ranges and tracks
-/// with pauses, and 46 stored frame lists and stored contents; and those of
-/// [`AREA_TOC2_CASE`]'s 2-channel area, as in [`RECOVERED_FIGURES`].
-const RECOVERY_FIGURES: (usize, usize, usize) = (17 + 3, 23 + 4, 46 + 8);
+/// with pauses, and 46 stored frame lists and stored contents; and in [`AREA_TOC2_CASE`],
+/// whose two areas are both read, 5, 7 and 14.
+const RECOVERY_FIGURES: (usize, usize, usize) = (17 + 5, 23 + 7, 46 + 14);
 
 /// A reader that does not recover: `manifest.json` in full, with no replacement.
 #[test]

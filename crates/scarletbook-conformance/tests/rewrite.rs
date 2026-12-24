@@ -219,6 +219,22 @@ fn check_case(root: &Path, out_dir: &Path, case: &Value) -> Vec<String> {
     fails
 }
 
+/// Cases of the manifest that are not checked yet, with the change that turns each on.
+///
+/// TODO(#546 step 2): a rewrite reads without the recovery of specification 1, 1.5.3 and
+/// 3, 3.2.1 (9.4 item 1). The first case's image comes with #546's corpus update.
+///
+/// TODO(sacd-spec#59): the cases of 9.4 items 4, 6, 9 and 10 that answer sacd-spec#59 are
+/// checked by the change that aligns the code with that answer.
+const NOT_YET: [(&str, &str); 6] = [
+    ("rewrite-needs-recovery", "#546 step 2"),
+    ("rewrite-recovered-slot-is-skipped", "#546 step 2"),
+    ("rewrite-unrepresentable-and-too-long", "sacd-spec#59"),
+    ("rewrite-overlap-toc2-is-toc1", "sacd-spec#59"),
+    ("rewrite-overlap-skipped-slot", "sacd-spec#59"),
+    ("rewrite-master-copies-both-differ", "sacd-spec#59"),
+];
+
 #[test]
 fn rewrite_corpus() {
     let dir = corpus_dir();
@@ -226,7 +242,10 @@ fn rewrite_corpus() {
     let manifest: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(manifest["format_version"], 1);
     let cases = manifest["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 17, "unexpected case count");
+    assert_eq!(cases.len(), 24, "unexpected case count");
+    for (id, _) in NOT_YET {
+        assert!(cases.iter().any(|c| c["id"] == id), "{id} is not in the manifest");
+    }
     let root = dir.join("..");
     let out =
         TempDir(std::env::temp_dir().join(format!("scarletbook-rewrite-corpus-{}", std::process::id())));
@@ -235,6 +254,10 @@ fn rewrite_corpus() {
     let mut failed = Vec::new();
     for case in cases {
         let id = case["id"].as_str().unwrap_or("?");
+        if let Some((_, by)) = NOT_YET.iter().find(|(skip, _)| *skip == id) {
+            eprintln!("SKIP {id}: checked from {by}");
+            continue;
+        }
         let fails = check_case(&root, &out.0, case);
         if !fails.is_empty() {
             eprintln!("FAIL {id}:");
@@ -245,7 +268,7 @@ fn rewrite_corpus() {
         }
     }
     let ok = cases.iter().filter(|c| c["expected"]["outcome"] == "ok").count();
-    assert_eq!(ok, 7);
+    assert_eq!(ok, 8);
     assert!(failed.is_empty(), "{} of {} cases failed: {failed:?}", failed.len(), cases.len());
     // One image per case that is applied, and no temporary file, copy or undo record.
     assert_eq!(fs::read_dir(&out.0).unwrap().count(), ok, "files left in the output directory");

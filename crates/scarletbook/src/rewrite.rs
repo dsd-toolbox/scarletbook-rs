@@ -605,11 +605,7 @@ pub struct SectorWrite<'a> {
 ///    ([`TextRewriteFailure::UndoRecordExists`]). It reads every sector the plan writes
 ///    from the image and compares it with the bytes planned over, and the image's length
 ///    with the plan's, as [`apply_to_copy`](TextRewritePlan::apply_to_copy) does. If
-///    anything differs, nothing is written ([`TextRewriteFailure::SourceChanged`]). It
-///    also compares TOC-1 and TOC-2 of every area, edited or not, as the verify (step 4)
-///    will, and refuses, writing nothing, if they differ or can't be read
-///    ([`TextRewriteFailure::TocCopiesDiffer`]): the plan compares only the edited areas'
-///    copies (9.4 item 5), and the verify would then be certain to fail.
+///    anything differs, nothing is written ([`TextRewriteFailure::SourceChanged`]).
 /// 2. It writes the undo record (below) to a temporary file in the record's directory,
 ///    syncs it, renames it to the record's path, and syncs the directory (on Unix). The
 ///    image has not been touched yet.
@@ -713,6 +709,11 @@ pub struct TextRewritePlan {
     /// The track count of each slot's area when planned, `None` if the slot yields none
     /// (in [`Slot::ALL`] order), for the verify (9.9 item 5).
     track_counts: [Option<usize>; 2],
+    /// The TOC ranges, as `(first LSN, sector count)`, whose sectors the plan does not
+    /// write must stay as they are (9.9 items 3 and 5), and the digest of those sectors
+    /// when planned ([`kept_digest`]).
+    kept_ranges: Vec<(u64, u64)>,
+    kept_digest: u64,
 }
 
 impl TextRewritePlan {
@@ -1109,6 +1110,24 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         return Err(TextRewriteRefusal::DoesNotFit { overflows, item_counts }.into());
     }
 
+    // 9.9 item 5: the TOC sectors that are not written, for the verify to compare with
+    // the input. Those of every used slot, edited or not: the copies of an unedited slot
+    // are not compared with each other, only with what they were (9.4 item 5).
+    let mut kept_ranges = vec![(u64::from(MASTER_TOC_LSN), 30)];
+    for slot in Slot::ALL {
+        let ptr = toc.master.pointer(slot);
+        if !ptr.is_used() {
+            continue;
+        }
+        for lsn in [ptr.toc1_lsn, ptr.toc2_lsn] {
+            if lsn != 0 {
+                kept_ranges.push((u64::from(lsn), u64::from(ptr.toc_sectors)));
+            }
+        }
+    }
+    let written: Vec<u64> = containers.iter().flat_map(|c| c.lsns.iter().copied()).collect();
+    let kept_digest = kept_digest(img, &kept_ranges, &written)?;
+
     Ok(TextRewritePlan {
         format: toc.sector_format,
         image_len: img.len(),
@@ -1124,7 +1143,36 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
         containers,
         fields,
         track_counts: Slot::ALL.map(|slot| toc.area(slot).map(|a| a.tracks.len())),
+        kept_ranges,
+        kept_digest,
     })
+}
+
+/// FNV-1a (64-bit) of every sector of `ranges` that is not in `written`, range by range:
+/// each sector's LSN, then its 2048 bytes, or the LSN alone if it is not in the image or
+/// can't be read. One sector is read at a time.
+fn kept_digest<R: Read + Seek>(
+    img: &mut Image<R>,
+    ranges: &[(u64, u64)],
+    written: &[u64],
+) -> Result<u64, Error> {
+    let mut buf = vec![0u8; SECTOR_SIZE];
+    let mut h = in_place::FNV_START;
+    for &(first, count) in ranges {
+        for lsn in first..first.saturating_add(count) {
+            if written.contains(&lsn) {
+                continue;
+            }
+            h = in_place::fnv(h, &lsn.to_le_bytes());
+            match img.read_into(lsn, &mut buf) {
+                Ok(ReadOutcome::Ok) => h = in_place::fnv(h, &buf),
+                Ok(ReadOutcome::OutOfRange) => {}
+                Err(e) if is_unreadable_error(&e) => {}
+                Err(e) => return Err(Error::Io(e)),
+            }
+        }
+    }
+    Ok(h)
 }
 
 /// 9.1 item 4: every target names an existing area and track, once.

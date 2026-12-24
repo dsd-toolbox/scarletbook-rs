@@ -264,6 +264,18 @@ a library version that does not load it.
 ahead of the reads, in calls of any size (#443), so that the first range opened past a new mark
 starts near its first frame too; unlike the extension calls above they don't stop at a mark.
 
+### A damaged master TOC
+
+`sb_disc_open_*` reads the master TOC from its copy at LSN 520 or 530 when the one at LSN 510
+can't be used (specification 1, 1.5.3; on by default, with no C setter). The disc then has
+the warning `master-toc-copy-used`, whose `SbWarning.lsn` is the copy's LSN. A read that fails
+with an I/O error (a callback's `SB_READ_UNREADABLE` or any other error) counts as missing
+sectors there, so the next copy is tried. If no copy can be used after such a read, the
+status is the rejection that missing sectors give, `SB_STATUS_NOT_SCARLETBOOK` (no signature
+was found) or `SB_STATUS_MASTER_TOC_TRUNCATED` (LSN 510 could not be read), and
+`sb_last_error_message()` also names the I/O error, which may be temporary: a caller can
+retry on it. Without a failed read the statuses are those of any rejected image.
+
 ### DSD to PCM
 
 `scarletbook-pcm` is decommissioned

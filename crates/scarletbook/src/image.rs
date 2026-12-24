@@ -16,6 +16,10 @@ pub const SECTOR_SIZE: usize = 2048;
 /// LSN of the first master TOC sector (specification 1, 1.5).
 pub const MASTER_TOC_LSN: u32 = 510;
 
+/// LSNs of the copies of the master TOC after [`MASTER_TOC_LSN`] (specification 1, 1.5.1),
+/// in the order a recovering reader tries them (1.5.3 item 2).
+pub(crate) const MASTER_TOC_COPIES: [u32; 2] = [520, 530];
+
 /// How logical sectors are stored in an image file (specification 1, 1.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -74,6 +78,8 @@ pub struct Image<R> {
     cancel: CancelToken,
     /// Shared with the images of the same source made from this one.
     unreadable: UnreadableSectors,
+    /// Whether the TOC is recovered from its copies ([`ImageOptions::with_toc_recovery`]).
+    toc_recovery: bool,
 }
 
 /// The outcome of a sector read that did not fail with an I/O error.
@@ -97,18 +103,58 @@ pub(crate) enum ReadOutcome {
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ImageOptions {
     format: Option<SectorFormat>,
     log: Log,
     cancel: Option<CancelToken>,
+    toc_recovery: bool,
+}
+
+impl Default for ImageOptions {
+    fn default() -> Self {
+        ImageOptions { format: None, log: Log::default(), cancel: None, toc_recovery: true }
+    }
 }
 
 impl ImageOptions {
-    /// The default: the sector format is detected, nothing is logged, and the reads have a
-    /// cancellation token of their own.
+    /// The default: the sector format is detected, nothing is logged, the reads have a
+    /// cancellation token of their own, and the TOC is recovered from its copies
+    /// ([`ImageOptions::with_toc_recovery`]).
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Whether to recover the TOC from its copies when its first copy can't be used
+    /// (specification 1, 1.5.3): `true` by default.
+    ///
+    /// With recovery, a master TOC whose 10 sectors at LSN 510 can't be read in one read,
+    /// don't begin with `SACDMTOC` or have a version major number above 1 is read from its
+    /// copy at LSN 520 instead, or else from the one at LSN 530: the first of them that
+    /// passes those three checks, all 10 sectors from that copy. The disc then has the
+    /// warning [`WarningCode::MasterTocCopyUsed`](crate::WarningCode::MasterTocCopyUsed),
+    /// with the copy's LSN in [`Warning::lsn`](crate::Warning::lsn), and not
+    /// `master-toc-copies-differ`; [`Toc::master_toc_lsn`](crate::toc::Toc::master_toc_lsn)
+    /// is that LSN. Format detection looks for the signature at LSN 520 and then 530, in
+    /// each sector format in turn, when it finds none at LSN 510. If no copy can be used, the
+    /// image is rejected as it is without recovery.
+    ///
+    /// A disc whose first copy can be used reads exactly as without recovery: the same
+    /// values, warnings and reads. `false` gives the strict reader of specification 1,
+    /// 1.5.1 item 2, which reads the master TOC from LSN 510 only.
+    ///
+    /// Reads that fail with an I/O error (specification 1, 1.3 item 5), for example
+    /// [`crate::read_at::unreadable_error`] from a damaged medium, count as missing sectors
+    /// with recovery: a signature that cannot be read is not found, and a copy that cannot
+    /// be read is not usable, so the next one is tried. If the image is rejected after such a
+    /// read, the rejection is [`Error::RejectedAfterIo`]: the rejection code the failed reads
+    /// give as missing sectors (`not-scarletbook` if no signature was found,
+    /// `master-toc-truncated` if LSN 510 could not be read) as [`Error::code`], with the
+    /// first I/O error as its source, since the error may be temporary. Without recovery the
+    /// first read error is returned at once, as [`Error::Io`].
+    pub fn with_toc_recovery(mut self, recover: bool) -> Self {
+        self.toc_recovery = recover;
+        self
     }
 
     /// The sector format, chosen by the caller instead of detected (specification 1, 1.4
@@ -140,13 +186,16 @@ impl ImageOptions {
     /// # Errors
     ///
     /// [`Error::Io`] if the reader fails; without a chosen format,
-    /// [`Error::NotScarletbook`] if no format matches.
+    /// [`Error::NotScarletbook`] if no format matches (at LSN 510, or with recovery at LSN
+    /// 510, 520 or 530).
     pub fn open<R: Read + Seek>(self, reader: R) -> Result<Image<R>, Error> {
         let cancel = self.cancel.unwrap_or_default();
-        match self.format {
+        let mut image = match self.format {
             Some(format) => Image::open_format(reader, format, self.log, cancel),
-            None => Image::detect(reader, self.log, cancel),
-        }
+            None => Image::detect(reader, self.log, cancel, self.toc_recovery),
+        }?;
+        image.toc_recovery = self.toc_recovery;
+        Ok(image)
     }
 }
 
@@ -169,7 +218,7 @@ impl<R: Read + Seek> Image<R> {
         Image::options().open(reader)
     }
 
-    fn detect(mut reader: R, log: Log, cancel: CancelToken) -> Result<Self, Error> {
+    fn detect(mut reader: R, log: Log, cancel: CancelToken, recover: bool) -> Result<Self, Error> {
         let len = match reader.seek(SeekFrom::End(0)) {
             Ok(len) => len,
             Err(e) => {
@@ -178,32 +227,44 @@ impl<R: Read + Seek> Image<R> {
             }
         };
         sb_log!(&log, Debug, "image length {len} bytes; probing sector formats");
-        let mut sig = [0u8; 8];
-        for format in SectorFormat::DETECTION_ORDER {
-            // 510 x P + D + 8 is at most about 1 MB: no overflow.
-            let at = u64::from(MASTER_TOC_LSN) * format.stored_size() + format.data_offset();
-            if at + 8 > len {
-                sb_log!(&log, Debug, "format {format:?}: signature bytes {at}..{} past the end", at + 8);
-                continue;
+        // Specification 1, 1.4 at LSN 510; with recovery, 1.5.3 item 3 at LSN 520 and 530
+        // when no format matches at LSN 510. Without recovery, a read error is returned at
+        // once (1.3 item 5 allows it). With recovery, bytes whose read fails do not exist, so
+        // the candidate does not match (1.4 item 1); if no candidate matches anywhere, the
+        // rejection is not-scarletbook with the first such error, so that the caller sees it
+        // (1.3 item 5, 1.5.3 item 5).
+        let mut failed: Option<io::Error> = None;
+        let copies: &[u32] = if recover { &MASTER_TOC_COPIES } else { &[] };
+        for &lsn in std::iter::once(&MASTER_TOC_LSN).chain(copies) {
+            if lsn != MASTER_TOC_LSN {
+                sb_log!(&log, Debug, "no signature at LSN {MASTER_TOC_LSN}: probing the copy at LSN {lsn}");
             }
-            if let Err(e) = reader.seek(SeekFrom::Start(at)).and_then(|_| reader.read_exact(&mut sig)) {
-                sb_log!(&log, Error, "format {format:?}: read of bytes {at}..{} failed: {e}", at + 8);
-                return Err(e.into());
+            for format in SectorFormat::DETECTION_ORDER {
+                match probe(&mut reader, len, lsn, format, &log) {
+                    Ok(Some(at)) => {
+                        let image = Self::new(reader, format, len, log, cancel);
+                        sb_log!(
+                            &image.log,
+                            Info,
+                            "sector format {format:?} detected (signature at byte {at}): {} bytes per sector, \
+                             data at offset {}, {} sectors",
+                            format.stored_size(),
+                            format.data_offset(),
+                            image.sectors
+                        );
+                        return Ok(image);
+                    }
+                    Ok(None) => {}
+                    Err(e) if recover => {
+                        failed.get_or_insert(e);
+                    }
+                    Err(e) => return Err(e.into()),
+                }
             }
-            if &sig == b"SACDMTOC" {
-                let image = Self::new(reader, format, len, log, cancel);
-                sb_log!(
-                    &image.log,
-                    Info,
-                    "sector format {format:?} detected (signature at byte {at}): {} bytes per sector, data at \
-                     offset {}, {} sectors",
-                    format.stored_size(),
-                    format.data_offset(),
-                    image.sectors
-                );
-                return Ok(image);
-            }
-            sb_log!(&log, Debug, "format {format:?}: no signature at byte {at}");
+        }
+        if let Some(io) = failed {
+            sb_log!(&log, Info, "no sector format matches, after a read error: {io}");
+            return Err(Error::RejectedAfterIo { rejection: Box::new(Error::NotScarletbook), io });
         }
         sb_log!(&log, Info, "no sector format matches: not a Scarletbook image");
         Err(Error::NotScarletbook)
@@ -248,6 +309,7 @@ impl<R: Read + Seek> Image<R> {
             log,
             cancel,
             unreadable: UnreadableSectors::new(),
+            toc_recovery: true,
         }
     }
 
@@ -298,6 +360,11 @@ impl<R: Read + Seek> Image<R> {
     #[inline]
     pub(crate) fn check_cancel(&self) -> Result<(), Error> {
         self.cancel.check()
+    }
+
+    /// Whether the TOC is recovered from its copies ([`ImageOptions::with_toc_recovery`]).
+    pub(crate) fn toc_recovery(&self) -> bool {
+        self.toc_recovery
     }
 
     /// The sector format.
@@ -355,6 +422,7 @@ impl<R: Read + Seek> Image<R> {
             log,
             cancel: self.cancel.clone(),
             unreadable: self.unreadable.clone(),
+            toc_recovery: self.toc_recovery,
         }
     }
 
@@ -573,6 +641,33 @@ impl<R: Read + Seek> Image<R> {
         }
         Ok(())
     }
+}
+
+/// Whether the 8 bytes of the master TOC signature at LSN `lsn` in `format` exist and are
+/// `SACDMTOC` (specification 1, 1.4 item 1): the byte position of the signature if so.
+fn probe<R: Read + Seek>(
+    reader: &mut R,
+    len: u64,
+    lsn: u32,
+    format: SectorFormat,
+    log: &Log,
+) -> io::Result<Option<u64>> {
+    // 530 x P + D + 8 is at most about 1.1 MB: no overflow.
+    let at = u64::from(lsn) * format.stored_size() + format.data_offset();
+    if at + 8 > len {
+        sb_log!(log, Debug, "format {format:?}: signature bytes {at}..{} past the end", at + 8);
+        return Ok(None);
+    }
+    let mut sig = [0u8; 8];
+    if let Err(e) = reader.seek(SeekFrom::Start(at)).and_then(|_| reader.read_exact(&mut sig)) {
+        sb_log!(log, Error, "format {format:?}: read of bytes {at}..{} failed: {e}", at + 8);
+        return Err(e);
+    }
+    if &sig == b"SACDMTOC" {
+        return Ok(Some(at));
+    }
+    sb_log!(log, Debug, "format {format:?}: no signature at byte {at}");
+    Ok(None)
 }
 
 /// The offset in a buffer of sectors from `first` of sector `lsn`.

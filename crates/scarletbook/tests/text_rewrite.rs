@@ -173,6 +173,33 @@ fn master_copies_differ() {
     );
 }
 
+/// A master TOC that only recovery reads (specification 1, 1.5.3, the reader's default) is
+/// refused with the error of a reader that does not recover: specification 9, 9.4 item 1
+/// reads the image without recovery (1.5.3 item 7).
+#[test]
+fn master_copy_recovered_is_refused() {
+    let edit = [TextEdit::new(area(AreaTextItem::Copyright), "X")];
+    // A zeroed signature, and a version major number of 99 (not under Miri: the same path),
+    // at LSN 510.
+    let cases: &[(usize, u8, &str)] = if cfg!(miri) {
+        &[(0, 0, "not-scarletbook")]
+    } else {
+        &[(0, 0, "not-scarletbook"), (8, 99, "master-toc-version-unsupported")]
+    };
+    for &(at, byte, code) in cases {
+        let mut img = Spec::simple().build();
+        if at == 0 {
+            img[510 * S..510 * S + 8].fill(byte);
+        } else {
+            img[510 * S + at] = byte;
+        }
+        let mut disc = Disc::open(Cursor::new(img)).unwrap();
+        assert_eq!(disc.toc().master_toc_lsn, 520);
+        let e = disc.plan_text_rewrite(&edit).unwrap_err();
+        assert_eq!((e.code(), e.class()), (Some(code), ErrorClass::Rejected), "{e:?}");
+    }
+}
+
 /// A reader whose bytes `[bad.0, bad.1)` can't be read.
 struct Unreadable {
     inner: Cursor<Vec<u8>>,

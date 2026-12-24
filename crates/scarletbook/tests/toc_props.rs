@@ -128,7 +128,10 @@ fn outputs_of_a_synthetic_disc() {
 fn rejections_are_typed() {
     assert!(matches!(Disc::open(Cursor::new(vec![0u8; 100])), Err(Error::NotScarletbook)));
     let mut img = common::Spec::simple().build();
-    img[510 * 2048 + 8] = 2;
+    // In every copy: one usable copy would be read instead (specification 1, 1.5.3).
+    for copy in [510, 520, 530] {
+        img[copy * 2048 + 8] = 2;
+    }
     assert!(matches!(
         Disc::open(Cursor::new(img.clone())),
         Err(Error::MasterTocVersionUnsupported { major: 2, minor: 20, .. })

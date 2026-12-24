@@ -456,11 +456,14 @@ enum SbStatus
    */
   SB_STATUS_ABSENT = 2,
   /*
-   Rejected: `not-scarletbook`.
+   Rejected: `not-scarletbook`. Also after a read that failed with an I/O error while no
+   signature was found (specification 1, 1.3 item 5): the message then names the I/O
+   error.
    */
   SB_STATUS_NOT_SCARLETBOOK = -1,
   /*
-   Rejected: `master-toc-truncated`.
+   Rejected: `master-toc-truncated`. Also after a read of the master TOC that failed
+   with an I/O error (specification 1, 1.3 item 5): the message then names the I/O error.
    */
   SB_STATUS_MASTER_TOC_TRUNCATED = -2,
   /*
@@ -1806,7 +1809,9 @@ typedef struct SbTrackInfo {
  */
 typedef struct SbWarning {
   /*
-   The LSN the warning concerns (`audio-sector-malformed`), or -1.
+   The LSN the warning concerns, or -1: the malformed sector of
+   `audio-sector-malformed`, the master TOC copy used (520 or 530) of
+   `master-toc-copy-used`.
    */
   int64_t lsn;
   /*

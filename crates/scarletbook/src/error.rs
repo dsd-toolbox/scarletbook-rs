@@ -38,8 +38,11 @@ impl fmt::Display for Slot {
 
 /// An error that stops an operation.
 ///
-/// The first four variants are the image rejections of specification 7, 7.7.1. The
-/// track variants are the per-track outcomes of 7.7.4.
+/// The first four variants are the image rejections of specification 7, 7.7.1, and
+/// [`Error::RejectedAfterIo`] one of them after an I/O error. The track variants are the
+/// per-track outcomes of 7.7.4. With TOC recovery
+/// ([`crate::ImageOptions::with_toc_recovery`]), the first three are those of LSN 510 when
+/// no master TOC copy can be used either (specification 1, 1.5.3 item 5).
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -61,6 +64,28 @@ pub enum Error {
     /// No area slot yields an area (`no-audio-areas`).
     #[error("no readable audio area")]
     NoAudioAreas,
+    /// With TOC recovery ([`crate::ImageOptions::with_toc_recovery`]), the image was
+    /// rejected after a read that failed with an I/O error (specification 1, 1.3 item 5 and
+    /// 1.5.3 item 5): the rejection the failed reads give as missing sectors, with the first
+    /// I/O error, which may be temporary (a network share, a loose drive).
+    ///
+    /// [`Error::code`] is the rejection's code: `not-scarletbook` if no signature was found in
+    /// any detection step, `master-toc-truncated` if the master TOC at LSN 510 could not be
+    /// read, or the rejection of LSN 510 itself (for example
+    /// `master-toc-version-unsupported`) when only copies failed. [`Error::class`] is
+    /// [`ErrorClass::Rejected`]. [`std::error::Error::source`] is the I/O error, which a caller
+    /// that retries on I/O errors can look at. Without recovery a failed read gives
+    /// [`Error::Io`] instead.
+    #[error("{rejection} (after a read error: {io})")]
+    #[non_exhaustive]
+    RejectedAfterIo {
+        /// The rejection: [`Error::NotScarletbook`], [`Error::MasterTocTruncated`] or
+        /// [`Error::MasterTocVersionUnsupported`].
+        rejection: Box<Error>,
+        /// The first read that failed with an I/O error.
+        #[source]
+        io: io::Error,
+    },
     /// The area's channel count is not 1 to 6 (`channel-count-unsupported`).
     #[error("track refused: the area has {channels} channels, only 1 to 6 are supported")]
     #[non_exhaustive]
@@ -246,6 +271,7 @@ impl Error {
             Error::MasterTocTruncated => "master-toc-truncated",
             Error::MasterTocVersionUnsupported { .. } => "master-toc-version-unsupported",
             Error::NoAudioAreas => "no-audio-areas",
+            Error::RejectedAfterIo { rejection, .. } => return rejection.code(),
             Error::ChannelCountUnsupported { .. } => "channel-count-unsupported",
             Error::TrackEmpty => "track-empty",
             Error::TrackExceedsCapacity { .. } => "track-exceeds-capacity",
@@ -272,7 +298,8 @@ impl Error {
             Error::NotScarletbook
             | Error::MasterTocTruncated
             | Error::MasterTocVersionUnsupported { .. }
-            | Error::NoAudioAreas => ErrorClass::Rejected,
+            | Error::NoAudioAreas
+            | Error::RejectedAfterIo { .. } => ErrorClass::Rejected,
             Error::ChannelCountUnsupported { .. } | Error::TrackExceedsCapacity { .. } => {
                 ErrorClass::TrackRefused
             }
@@ -339,6 +366,10 @@ pub enum WarningCode {
     MasterTocCopiesDiffer,
     /// A sample frequency code other than 4 (optional).
     SampleFrequencyUnknown,
+    /// The master TOC was read from its copy at LSN 520 or 530, the one in
+    /// [`Warning::lsn`], because LSN 510 to 519 cannot be used (a recovering reader,
+    /// specification 1, 1.5.3; [`crate::ImageOptions::with_toc_recovery`]). Reported once.
+    MasterTocCopyUsed,
 }
 
 impl WarningCode {
@@ -363,6 +394,7 @@ impl WarningCode {
             WarningCode::AudioSectorMalformed => "audio-sector-malformed",
             WarningCode::MasterTocCopiesDiffer => "master-toc-copies-differ",
             WarningCode::SampleFrequencyUnknown => "sample-frequency-unknown",
+            WarningCode::MasterTocCopyUsed => "master-toc-copy-used",
         }
     }
 
@@ -396,7 +428,8 @@ pub struct Warning {
     pub slot: Option<Slot>,
     /// The track number (1-based) the warning concerns, if any.
     pub track: Option<u8>,
-    /// The LSN the warning concerns, if any (`audio-sector-malformed`).
+    /// The LSN the warning concerns, if any: the malformed sector of
+    /// `audio-sector-malformed`, the copy used of `master-toc-copy-used` (520 or 530).
     pub lsn: Option<u32>,
 }
 
@@ -426,6 +459,8 @@ impl fmt::Display for Warning {
                 write!(f, ", LSN {lsn}")?;
             }
             f.write_str(")")?;
+        } else if let Some(lsn) = self.lsn {
+            write!(f, " (LSN {lsn})")?;
         }
         Ok(())
     }

@@ -46,9 +46,12 @@ pub enum SbStatus {
     End = 1,
     /// The requested string is absent.
     Absent = 2,
-    /// Rejected: `not-scarletbook`.
+    /// Rejected: `not-scarletbook`. Also after a read that failed with an I/O error while no
+    /// signature was found (specification 1, 1.3 item 5): the message then names the I/O
+    /// error.
     NotScarletbook = -1,
-    /// Rejected: `master-toc-truncated`.
+    /// Rejected: `master-toc-truncated`. Also after a read of the master TOC that failed
+    /// with an I/O error (specification 1, 1.3 item 5): the message then names the I/O error.
     MasterTocTruncated = -2,
     /// Rejected: `master-toc-version-unsupported`.
     MasterTocVersionUnsupported = -3,
@@ -351,7 +354,9 @@ pub struct SbTrackInfo {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct SbWarning {
-    /// The LSN the warning concerns (`audio-sector-malformed`), or -1.
+    /// The LSN the warning concerns, or -1: the malformed sector of
+    /// `audio-sector-malformed`, the master TOC copy used (520 or 530) of
+    /// `master-toc-copy-used`.
     pub lsn: i64,
     /// `SbSlot`, or -1 if the warning concerns no area.
     pub slot: i32,
@@ -793,6 +798,12 @@ impl From<Error> for Failure {
             Error::MasterTocTruncated => SbStatus::MasterTocTruncated,
             Error::MasterTocVersionUnsupported { .. } => SbStatus::MasterTocVersionUnsupported,
             Error::NoAudioAreas => SbStatus::NoAudioAreas,
+            // The rejection's status; the message (Display) names the I/O error as well.
+            Error::RejectedAfterIo { rejection, .. } => match **rejection {
+                Error::MasterTocTruncated => SbStatus::MasterTocTruncated,
+                Error::MasterTocVersionUnsupported { .. } => SbStatus::MasterTocVersionUnsupported,
+                _ => SbStatus::NotScarletbook,
+            },
             Error::ChannelCountUnsupported { .. } => SbStatus::ChannelCountUnsupported,
             Error::TrackEmpty => SbStatus::TrackEmpty,
             Error::TrackExceedsCapacity { .. } => SbStatus::TrackExceedsCapacity,
@@ -2606,6 +2617,7 @@ fn warning_code(code: WarningCode) -> &'static CStr {
         WarningCode::AudioSectorMalformed => c"audio-sector-malformed",
         WarningCode::MasterTocCopiesDiffer => c"master-toc-copies-differ",
         WarningCode::SampleFrequencyUnknown => c"sample-frequency-unknown",
+        WarningCode::MasterTocCopyUsed => c"master-toc-copy-used",
         _ => c"unknown",
     }
 }

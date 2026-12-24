@@ -218,11 +218,13 @@ fn verify_failures() {
         .collect();
     assert_eq!((items, lsns), (4, p.changed_lsns()));
 
-    // A master TOC copy that differs (in a text channel sector the plan doesn't write).
+    // A master TOC copy that differs (in a text channel sector the plan doesn't write, so
+    // it is no longer what it was either).
     let mut bad = out.clone();
     bad[535 * S + 7] ^= 1;
     let got = problems(&p, &bad);
-    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(got[1], VerifyProblem::OtherSectorsChanged);
     let VerifyProblem::CopyDiffers(issue) = got[0].clone() else { panic!("{got:?}") };
     assert_eq!((issue.copy, issue.unreadable), (TocCopy::Master(3), false));
     let e = p.verify(Cursor::new(&bad)).unwrap_err();
@@ -246,19 +248,53 @@ fn verify_failures() {
     assert!(matches!(problems(&p, &bad)[..], [VerifyProblem::DoesNotOpen { .. }]));
 }
 
-/// TODO(sacd-spec#60): the copies of an area without edits are compared too.
+/// The verify compares TOC-1 with TOC-2 only for an edited area (specification 9, 9.9
+/// item 5): the differing copies of an area without edits are no failure, and the sectors
+/// the plan does not write are compared with the input instead.
 #[test]
-fn verify_compares_the_copies_of_every_area() {
+fn verify_compares_unedited_copies_with_the_input() {
     let mut img = with_toc2();
     let toc2 = img.len() / S - 6;
     img[(toc2 + 4) * S + 2000] ^= 0x80;
     // Planned: only the disc text is edited, so the area's copies are not compared (9.4
-    // item 5), but they differ after the rewrite.
+    // item 5), and they still differ after the rewrite.
     let p = plan(&img, &edits()[..1]);
     let out = write_copy(&p, &img).unwrap();
+    assert!(out == applied(&img, &p));
+    p.verify(Cursor::new(&out)).unwrap();
+
+    // The unedited area's TOC-2 made equal to its TOC-1: no longer what it was.
+    let mut bad = out.clone();
+    bad[(toc2 + 4) * S + 2000] ^= 0x80;
+    assert!(matches!(problems(&p, &bad)[..], [VerifyProblem::OtherSectorsChanged]));
+    // A master TOC sector the plan does not write.
+    let mut bad = out.clone();
+    bad[539 * S + 5] ^= 1;
+    let got = problems(&p, &bad);
+    assert!(
+        matches!(&got[..], [VerifyProblem::CopyDiffers(c), VerifyProblem::OtherSectorsChanged]
+            if c.copy == TocCopy::Master(3) && !c.unreadable),
+        "{got:?}"
+    );
+}
+
+/// An edited area's copies are compared with each other after the rewrite, and with the
+/// input.
+#[test]
+fn verify_compares_the_copies_of_an_edited_area() {
+    let img = with_toc2();
+    let toc2 = img.len() / S - 6;
+    let p = plan(&img, &edits()[1..2]);
+    let mut out = write_copy(&p, &img).unwrap();
+    p.verify(Cursor::new(&out)).unwrap();
+    out[(toc2 + 4) * S + 2000] ^= 0x80;
     let got = problems(&p, &out);
-    let VerifyProblem::CopyDiffers(issue) = got[0].clone() else { panic!("{got:?}") };
-    assert_eq!((got.len(), issue.copy, issue.unreadable), (1, TocCopy::Toc2(TWO), false));
+    assert!(
+        matches!(&got[..], [VerifyProblem::CopyDiffers(c), VerifyProblem::OtherSectorsChanged]
+            if c.copy == TocCopy::Toc2(TWO) && !c.unreadable),
+        "{got:?}"
+    );
+    assert!(got[1].to_string().contains("not write"), "{}", got[1]);
 }
 
 // Through files.
@@ -374,7 +410,8 @@ fn apply_to_copy_verify_failure_leaves_no_target() {
     let f = failure(p.apply_to_copy(&src, &dst, CopyOptions::new()));
     let TextRewriteFailure::VerifyFailed { problems, .. } = f else { panic!("{f:?}") };
     assert!(
-        matches!(&problems[..], [VerifyProblem::CopyDiffers(i)] if i.copy == TocCopy::Master(2)),
+        matches!(&problems[..], [VerifyProblem::CopyDiffers(i), VerifyProblem::OtherSectorsChanged]
+            if i.copy == TocCopy::Master(2)),
         "{problems:?}"
     );
     assert_eq!(dir.names(), ["in.iso"], "no target and no temporary file");

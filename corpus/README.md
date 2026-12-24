@@ -17,6 +17,7 @@ The corpus is dedicated to the public domain under CC0 1.0 (see [LICENSE](LICENS
 |---|---|
 | `manifest.json` | one entry per reader case (schema below) |
 | `rewrite-manifest.json` | one entry per text-rewrite case for [specification 9](../spec/09-text-rewrite.md) (schema below) |
+| `recovery-manifest.json` | one entry per case for a recovering reader, [specification 1](../spec/01-disc-image-layout.md), 1.5.3 (below) |
 | `images/<id>.iso` | the input image of case `<id>`, uncompressed |
 
 There are two categories:
@@ -268,8 +269,32 @@ authority for them:
 
 ## Size
 
-About 186 MB (177 MiB) uncompressed, 136 files of 1.0 to 2.0 MB. Most of each image is the 510 empty
+About 196 MB (187 MiB) uncompressed, 144 files of 1.0 to 2.0 MB. Most of each image is the 510 empty
 sectors before the master TOC, which compress well, so the repository stays far smaller.
+
+## Recovery manifest (`recovery-manifest.json`)
+
+`recovery-manifest.json` tests the optional recovery of specification 1, 1.5.3, and
+specification 3, 3.2.1. A reader that does not recover ignores it: `manifest.json` is unchanged
+and stays complete for it.
+
+A recovering reader is compared with both manifests. Case `master-toc1-garbage-toc2-ok` is in
+both; for a recovering reader the entry here replaces the one in `manifest.json`. No other case
+of `manifest.json` has a different outcome with recovery.
+
+An I/O error (specification 1, 1.3 item 5) cannot be stored in an image file, so no case holds
+one. A recovering reader is tested with a reader that makes chosen reads fail: failing every
+read of LSN 510 to 519 on `full-text` must give the entry of `recovery-master-copy-2`, failing
+LSN 510 to 529 that of `recovery-master-copy-3`, and failing LSN 510 to 539 that of
+`recovery-master-none` (`not-scarletbook`, with the I/O error visible). If only the 10-sector reads of the three copies
+fail, and the 8 signature bytes at LSN 510 still read, the image is rejected with
+`master-toc-truncated`, with the I/O error visible; for the first two cases the entries are the same as above.
+
+There are 7 cases. 6 use new images, each an image of `images/` (named in `made_from`) with
+the bytes named in `purpose` changed; 1 reuses an existing image. The keys are those of
+`manifest.json`, with two additions: `made_from`, and `lsn` in a warning, the LSN reported
+with `master-toc-copy-used`. The comparison is that of "How to check a reader", with `lsn` part
+of the warning.
 
 ## Text rewrite manifest (`rewrite-manifest.json`)
 
@@ -277,9 +302,16 @@ sectors before the master TOC, which compress well, so the repository stays far 
 (rewriting descriptive text in place). It is kept separate from `manifest.json` so existing
 reader conformance checks are unaffected.
 
-There are 17 cases: 7 **valid** (`outcome: "ok"`) and 10 **malformed** (`outcome: "refuse"`).
-15 cases reuse existing synthetic images in `images/`; 2 cases add new synthetic images
-(`rewrite-multichannel-text.iso` and `rewrite-master-copies-differ.iso`).
+There are 24 cases: 8 **valid** (`outcome: "ok"`) and 16 **malformed** (`outcome: "refuse"`).
+19 cases reuse existing synthetic images in `images/`; 5 cases add new synthetic images
+(`rewrite-multichannel-text.iso`, `rewrite-master-copies-differ.iso`,
+`rewrite-master-copies-both-differ.iso`, `rewrite-overlap-toc2-is-toc1.iso` and
+`rewrite-overlap-skipped-slot.iso`). The last three are existing images with bytes changed:
+copy 3 of the master TOC of `rewrite-master-copies-differ` has one byte changed so that it
+differs from both others; in all three master TOC copies of `full-text`, the TOC-2 LSN of the
+2-channel slot is set to its TOC-1 LSN (first of the two) or the multichannel slot is set to
+TOC-1 LSN 541, size 1, no TOC-2 (second). Cases that need an unreadable copy cannot be stored
+in an image and are not in the corpus.
 
 Each case object has `id`, `category`, `origin` (`existing` for reused corpus images or
 `new` for images added for specification 9), `purpose`, `input`, `input_sha256`,
@@ -290,12 +322,12 @@ where applicable), and `expected`:
 |---|---|
 | `outcome` | `ok` or `refuse` |
 | `error` | null for `ok`; writer refusal code (specification 9, 9.10) for `refuse` |
-| `changed_lsns` | for `ok`, sorted list of logical sector numbers written |
+| `changed_lsns` | for `ok`, sorted list of the logical sector numbers written: every copy of every edited container, whether or not its bytes change (specification 9, 9.9 item 2) |
 | `output_sha256` | for `ok`, SHA-256 (lower-case hex) of the complete rewritten image |
-| `report` | for `ok`, `sector_size`, `master_text_channel_count`, and per edited area slot `text_channel_count` and `sacdttxt_sector_count` |
+| `report` | for `ok`, `sector_size`, `master_text_channel_count`, and for every edited area slot (whatever its edits) `text_channel_count` and `sacdttxt_sector_count`; a slot without edits is not listed (specification 9, 9.8 item 3) |
 | `overflows` | for `text-does-not-fit`, list of `{container, needed_bytes, limit_bytes}` |
 | `unrepresentable` | for `text-unrepresentable-character`, list of offending scalar values with target, zero-based `index`, and `code_point` |
-| `differing_copies` | for `toc-copies-differ`, list naming which copies differ or cannot be read |
+| `differing_copies` | for `toc-copies-differ`, list naming every copy that differs or cannot be read (specification 9, 9.4 items 4 and 5) |
 
 ## See also
 

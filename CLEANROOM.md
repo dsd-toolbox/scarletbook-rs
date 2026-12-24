@@ -229,7 +229,7 @@ codecov.io and api.scorecard.dev; each URL was checked to return an SVG.
 | sacd-spec `spec/00` to `spec/05`, `spec/07`, `spec/charsets/` | the implementation |
 | sacd-spec `spec/06-ps3-protocol.md` | not read (the network protocol is out of scope) |
 | sacd-spec `corpus/README.md`, `corpus/manifest.json`, `corpus/images/` | conformance tests |
-| sacd-spec `spec/09-text-rewrite.md` and `corpus/rewrite-manifest.json` (at `cb74526`) | planning a text rewrite (#526) and its conformance test |
+| sacd-spec `spec/09-text-rewrite.md` and `corpus/rewrite-manifest.json` (at `57ee114`) | planning a text rewrite (#526) and its conformance test |
 | sacd-spec `README.md`, `PROVENANCE.md`, `LICENSE` | process and licensing |
 | sacd-spec `benchmarks/README.md` (at `07adda2`) | read when the specification was updated; informative, not used by the code |
 | Rust standard library documentation (from memory of its API) | the implementation |
@@ -589,6 +589,25 @@ entries and benchmark wording, which this work did not need, and 8.2.7's chain-b
 sections 1, 2 and 3 that it cites, and checks itself against every case of the new manifest.
 Two questions it leaves open were filed as sacd-spec#59.
 
+**Update to `57ee114`** ("Merge pull request #65", answers to sacd-spec#59 and #60, for
+issue #526). Specification 9 now orders the encoding refusal (9.4 item 9) before the size
+refusal (item 10), lists the ranges of the overlap check (item 6 (a) to (c)), names every
+failing copy in a refusal (items 4 and 5), reports the channel counts of every edited slot
+(9.8 item 3), writes every copy of every edited container (9.9 item 2), and gives the names
+and order of the report lists (9.10). Its verify (9.9 item 5) compares the master TOC copies,
+and TOC-1 with TOC-2 only for an edited slot; every other sector must be what it was in the
+input, and an unedited area whose copies differ is no reason to refuse. A rewrite reads
+without the recovery of 1.5.3 and 3.2.1 (9.4 item 1, and specification 1, 1.5.3 item 7).
+The corpus gains seven rewrite cases (24 in all) and three images
+(`rewrite-master-copies-both-differ.iso`, `rewrite-overlap-skipped-slot.iso`,
+`rewrite-overlap-toc2-is-toc1.iso`); `rewrite-manifest.json`, the three images and
+`corpus/README.md` were copied unchanged into this repository's `corpus/` (the README also
+brings `a169594`'s wording on failed reads). Two cases use recovery images and readings that
+come with #546; until then the conformance test skips them, and the four cases that answer
+sacd-spec#59 until the code is checked against that answer. `PROVENANCE.md` and
+specification 1 changed too; the charset tables and the other corpus files did not
+(`git diff --stat a169594 57ee114`).
+
 ## Specification issues filed
 
 | Issue | Gap | Resolution | scarletbook-rs |
@@ -604,7 +623,7 @@ Two questions it leaves open were filed as sacd-spec#59.
 | [dsd-toolbox/sacd-spec#39](https://github.com/dsd-toolbox/sacd-spec/issues/39) | specification 8: the writer's choices #169 needs (DSF byte ranges, a caller's ID3v2.3 tag, DSDIFF caller chunks, `EMID` and source-track text, files of other programs that depart from the DSDIFF document) | answered in `e069569` (8.2.6 item 4, 8.2.7, 8.4.2 item 5, 8.4.8, 8.7; 8.6 rows 3, 24, 32 and 33) | being implemented as specified, one PR per item (#169; caller chunks in #183) |
 | [dsd-toolbox/sacd-spec#41](https://github.com/dsd-toolbox/sacd-spec/issues/41) | 8.4.8 at `e069569`: whether `DIIN` may hold none of its chunks once `EMID` is optional | answered in `048aa1a` (8.4.8; 8.6 row 34): it may, outside an edited master; written with `D = 0` or left out, the writer's choice | implemented as specified, both choices (#184) |
 | [dsd-toolbox/sacd-spec#59](https://github.com/dsd-toolbox/sacd-spec/issues/59) | specification 9 at `cb74526`: which refusal applies when a value has unrepresentable characters and a container overflows (9.6, 9.7.4); which structures the overlap check of 9.4 item 6 covers; three minor points of the plan's report | open | the conservative readings, marked `TODO(sacd-spec#59)`: characters checked first; every master TOC copy, every TOC copy of a used slot and every area's audio range count (#526) |
-| [dsd-toolbox/sacd-spec#60](https://github.com/dsd-toolbox/sacd-spec/issues/60) | specification 9 at `cb74526`: whether the verify of 9.9 item 5 compares the TOC copies of areas without edits, which 9.4 item 5 does not compare before writing | open | the conservative reading, marked `TODO(sacd-spec#60)`: every area's TOC-1 and TOC-2 are compared, and a rewrite of an image where an unedited area's copies differ fails its verify, leaving no target (#526) |
+| [dsd-toolbox/sacd-spec#60](https://github.com/dsd-toolbox/sacd-spec/issues/60) | specification 9 at `cb74526`: whether the verify of 9.9 item 5 compares the TOC copies of areas without edits, which 9.4 item 5 does not compare before writing | answered in `57ee114` (9.4 item 5, 9.9 item 5): only an edited slot's copies are compared with each other, everything else with the input; an unedited area whose copies differ is no reason to refuse | the conservative reading (every area's copies compared, marked `TODO(sacd-spec#60)`) replaced by the answer: the verify compares the master copies and TOC-1 with TOC-2 of edited slots, and every other TOC sector with the input (#526) |
 
 Stages 1 to 4 met no gap that required a guess. Both issues concern optional warnings
 that the corpus does not compare, found while working through the review follow-ups.

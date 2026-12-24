@@ -38,11 +38,10 @@ use proptest::strategy::ValueTree;
 use proptest::test_runner::{RngAlgorithm, TestRng, TestRunner};
 use rewrite_gen::{CODES, Image, Shape};
 use scarletbook::rewrite::{
-    self, CopyOptions, InPlaceOptions, TextEdit, TextRewriteFailure, TextRewritePlan, TextRewriteRefusal,
-    TextTarget, TocCopy, VerifyProblem,
+    self, CopyOptions, InPlaceOptions, TextEdit, TextRewritePlan, TextRewriteRefusal, TextTarget,
 };
 use scarletbook::toc::{AreaTextItem, DiscTextItem, Toc, TrackTextItem};
-use scarletbook::{Disc, Error, Slot};
+use scarletbook::{Disc, Error};
 
 fn config(cases: u32) -> ProptestConfig {
     if cfg!(miri) {
@@ -84,30 +83,8 @@ fn items(toc: &Toc) -> BTreeMap<String, Option<String>> {
     m
 }
 
-/// Whether the verify of `out` fails only because an area's TOC-2 differs from its TOC-1:
-/// an area the request doesn't edit, whose copies the plan doesn't compare (9.4 item 5)
-/// but the verify does (9.9 item 5; TODO(sacd-spec#60)). Fails the case on any other
-/// verify problem.
-fn unedited_copies_differ(out: &[u8], plan: &TextRewritePlan) -> Result<bool, TestCaseError> {
-    match plan.verify(Cursor::new(out)) {
-        Ok(()) => Ok(false),
-        Err(Error::TextRewriteFailed(f)) => {
-            let TextRewriteFailure::VerifyFailed { problems, .. } = &*f else { panic!("{f:?}") };
-            let edited: Vec<Slot> = plan.area_channels().iter().map(|a| a.slot).collect();
-            prop_assert!(
-                problems.iter().all(|p| matches!(p, VerifyProblem::CopyDiffers(i)
-                    if matches!(i.copy, TocCopy::Toc1(s) | TocCopy::Toc2(s) if !edited.contains(&s)))),
-                "verify: {:?}",
-                problems
-            );
-            Ok(true)
-        }
-        Err(e) => panic!("verify: {e}"),
-    }
-}
-
-/// 9.9 items 2, 3 and 5 for `out`, the plan applied to `input` (but for the copies of an
-/// unedited area, which [`unedited_copies_differ`] tells).
+/// 9.9 items 2, 3 and 5 for `out`, the plan applied to `input`. The verify passes also
+/// when an area without edits has copies that differ (9.4 item 5, 9.9 item 5).
 fn check_applied(
     input: &[u8],
     out: &[u8],
@@ -133,6 +110,8 @@ fn check_applied(
         want.insert(e.target.to_string(), (!e.value.is_empty()).then(|| e.value.clone()));
     }
     prop_assert_eq!(items(after.toc()), want);
+    let verify = plan.verify(Cursor::new(out));
+    prop_assert!(verify.is_ok(), "verify: {:?}", verify);
     Ok(())
 }
 
@@ -166,34 +145,11 @@ impl Drop for TempDir {
 /// `apply_to_copy` and `apply_in_place` (on another copy) give `expected`, and restoring
 /// the latter from its undo record gives `input` back. If an unedited area's copies differ
 /// (`copies_differ`), both refuse instead, as documented, writing nothing.
-fn check_files(
-    input: &[u8],
-    plan: &TextRewritePlan,
-    expected: &[u8],
-    copies_differ: bool,
-) -> Result<(), TestCaseError> {
+fn check_files(input: &[u8], plan: &TextRewritePlan, expected: &[u8]) -> Result<(), TestCaseError> {
     let dir = TempDir::new();
     let (src, copy, in_place) = (dir.0.join("in.iso"), dir.0.join("copy.iso"), dir.0.join("in-place.iso"));
     fs::write(&src, input).unwrap();
     fs::write(&in_place, input).unwrap();
-    if copies_differ {
-        let r = plan.apply_to_copy(&src, &copy, CopyOptions::new());
-        prop_assert!(
-            matches!(&r, Err(Error::TextRewriteFailed(f)) if matches!(**f, TextRewriteFailure::VerifyFailed { .. })),
-            "apply_to_copy: {:?}",
-            r
-        );
-        prop_assert!(!copy.exists(), "no target is left");
-        let r = plan.apply_in_place(&in_place, InPlaceOptions::new());
-        prop_assert!(
-            matches!(&r, Err(Error::TextRewriteFailed(f)) if matches!(**f, TextRewriteFailure::TocCopiesDiffer { .. })),
-            "apply_in_place: {:?}",
-            r
-        );
-        prop_assert!(fs::read(&in_place).unwrap() == input, "apply_in_place wrote to the image");
-        prop_assert!(!InPlaceOptions::default_undo_path(&in_place).exists(), "no undo record");
-        return Ok(());
-    }
     plan.apply_to_copy(&src, &copy, CopyOptions::new()).unwrap();
     prop_assert!(fs::read(&copy).unwrap() == expected, "apply_to_copy differs from the plan");
     let undo = plan.apply_in_place(&in_place, InPlaceOptions::new()).unwrap();
@@ -234,10 +190,8 @@ fn synthetic(img: &Image, edits: &[TextEdit]) -> Result<Option<&'static str>, Te
             prop_assert_eq!(got, want.needed);
             let out = written(&input, &plan);
             check_applied(&input, &out, &plan, edits)?;
-            let differ = unedited_copies_differ(&out, &plan)?;
-            prop_assert_eq!(differ, img.fault == rewrite_gen::Fault::AreaCopiesDiffer);
             if !cfg!(miri) {
-                check_files(&input, &plan, &out, differ)?;
+                check_files(&input, &plan, &out)?;
             }
             Ok(None)
         }
@@ -362,9 +316,7 @@ proptest! {
                 prop_assert!(!raw2064 && !invalid, "{} planned", name);
                 let out = written(input, &plan);
                 check_applied(input, &out, &plan, &edits)?;
-                let differ = unedited_copies_differ(&out, &plan)?;
-                prop_assert!(!differ || *name == "area-toc1-toc2-differ.iso", "{}: copies differ", name);
-                check_files(input, &plan, &out, differ)?;
+                check_files(input, &plan, &out)?;
             }
         }
     }

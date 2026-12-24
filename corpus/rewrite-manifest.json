@@ -659,6 +659,191 @@
     "outcome": "refuse",
     "error": "text-container-missing"
    }
+  },
+  {
+   "id": "rewrite-unedited-area-copies-differ",
+   "category": "valid",
+   "origin": "existing",
+   "purpose": "The 2-channel area's TOC-1 and TOC-2 differ and that area has no edit; the album title and the multichannel area description are rewritten. The rewrite is not refused for the differing copies, both slots' sectors outside the written ones stay as they were (the differing copies of the 2-channel area included), and the report names only the edited slot.",
+   "input": "corpus/images/area-toc1-toc2-differ.iso",
+   "input_sha256": "0939453cefd5e4964ff3f36cf5653d6816315c84d22bb923bde5e60d4ac74ef8",
+   "input_bytes": 1439744,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Corrected Album"
+    },
+    {
+     "scope": "area",
+     "slot": "mch",
+     "field": "description",
+     "value": "Surround Program"
+    }
+   ],
+   "expected": {
+    "outcome": "ok",
+    "error": null,
+    "changed_lsns": [
+     511,
+     521,
+     531,
+     608,
+     697
+    ],
+    "output_sha256": "0c888360021ca95ded68a234d7f6afdf3a3e5b11ae627ce09bc76cb9f63da331",
+    "report": {
+     "sector_size": 2048,
+     "master_text_channel_count": 1,
+     "areas": {
+      "mch": {
+       "text_channel_count": 1,
+       "sacdttxt_sector_count": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "rewrite-unrepresentable-and-too-long",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "One album title has a character outside ISO 646 IRV (U+00E9) and another item of 2000 bytes would not fit; only text-unrepresentable-character is given and no overflow is reported (9.4 item 9 comes before item 10).",
+   "input": "corpus/images/charset-1.iso",
+   "input_sha256": "294180992260f2dcced0604bc4a43a6d77459e9416ce62dc6c64c21106b8f85d",
+   "input_bytes": 1150976,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Café"
+    },
+    {
+     "scope": "disc",
+     "field": "album_artist",
+     "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-unrepresentable-character",
+    "unrepresentable": [
+     {
+      "scope": "disc",
+      "field": "album_title",
+      "index": 3,
+      "code_point": "U+00E9"
+     }
+    ]
+   }
+  },
+  {
+   "id": "rewrite-overlap-toc2-is-toc1",
+   "category": "malformed",
+   "origin": "new",
+   "purpose": "The master TOC gives the 2-channel area the same LSN for TOC-2 as for TOC-1 (540); the copies are trivially identical, but they share every sector, so the rewrite is refused with text-layout-unsupported (9.4 item 6 (c)).",
+   "input": "corpus/images/rewrite-overlap-toc2-is-toc1.iso",
+   "input_sha256": "2bdfcec37aa2a42b94e92fd3f8ac7f634866f5e881d2e5b99f2067b5af4cbaaf",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "area",
+     "slot": "2ch",
+     "field": "description",
+     "value": "Stereo Program"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-layout-unsupported"
+   }
+  },
+  {
+   "id": "rewrite-overlap-skipped-slot",
+   "category": "malformed",
+   "origin": "new",
+   "purpose": "The multichannel slot is used but skipped (its TOC-1 is LSN 541, which holds track text, so its signature is invalid). The track text sector of the 2-channel area at LSN 541 lies in that slot's TOC range, so the rewrite is refused with text-layout-unsupported (9.4 item 6 (a)).",
+   "input": "corpus/images/rewrite-overlap-skipped-slot.iso",
+   "input_sha256": "d64254633d115a9d69284480e17c3634f3fd985bae757c743c5d47c79708e1a1",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "track",
+     "slot": "2ch",
+     "track": 1,
+     "field": "title",
+     "value": "Corrected Title 1"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-layout-unsupported"
+   }
+  },
+  {
+   "id": "rewrite-master-copies-both-differ",
+   "category": "malformed",
+   "origin": "new",
+   "purpose": "Master TOC copies 2 and 3 both differ from copy 1 (and from each other); the refusal names both (9.4 item 4).",
+   "input": "corpus/images/rewrite-master-copies-both-differ.iso",
+   "input_sha256": "b45447859f58c351f04e0b9f703486fa070aca44ca02bba197eb9aebc00c273c",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Corrected Album"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "toc-copies-differ",
+    "differing_copies": [
+     "master-copy-2",
+     "master-copy-3"
+    ]
+   }
+  },
+  {
+   "id": "rewrite-needs-recovery",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "The version major number of the master TOC at LSN 510 is 99 and the copy at LSN 520 is intact. A recovering reader reads this image, a rewrite does not use recovery (9.4 item 1): it is refused with the error of a reader that does not recover.",
+   "input": "corpus/images/recovery-master-version.iso",
+   "input_sha256": "d4fa32d5383818c5200e48f3e95c236fbf190210d1317144096d1d493dfaa977",
+   "input_bytes": 1169408,
+   "request": [
+    {
+     "scope": "disc",
+     "field": "album_title",
+     "value": "Corrected Album"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "master-toc-version-unsupported"
+   }
+  },
+  {
+   "id": "rewrite-recovered-slot-is-skipped",
+   "category": "malformed",
+   "origin": "existing",
+   "purpose": "The TOC-1 of the 2-channel area has an invalid signature and its TOC-2 is intact: only a recovering reader (3.2.1) yields that area. A rewrite does not recover, the slot is a skipped area, and an edit that names it is refused with text-target-invalid.",
+   "input": "corpus/images/master-toc1-garbage-toc2-ok.iso",
+   "input_sha256": "793079ae2fa278afd354d1e0aae57998276cd251be37f74a6d87bf9979f08da8",
+   "input_bytes": 1439744,
+   "request": [
+    {
+     "scope": "area",
+     "slot": "2ch",
+     "field": "description",
+     "value": "Stereo Program"
+    }
+   ],
+   "expected": {
+    "outcome": "refuse",
+    "error": "text-target-invalid"
+   }
   }
  ]
 }

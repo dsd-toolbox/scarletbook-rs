@@ -193,8 +193,10 @@ fn no_usable_copy_gives_the_error_of_510() {
     copy(&mut sig_then_version, 510)[..8].fill(0);
     copy(&mut sig_then_version, 520)[8] = 7;
     copy(&mut sig_then_version, 530)[..8].fill(0);
+    // Under Miri with recovery only: without it, the reads are those of LSN 510 alone.
+    let modes: &[bool] = if cfg!(miri) { &[true] } else { &[true, false] };
     for &format in formats() {
-        for recover in [true, false] {
+        for &recover in modes {
             let what = format!("{format:?}, recovery {recover}");
             let e = open_in(stored(&zero, format), format, recover).err().unwrap();
             assert!(matches!(e, Error::NotScarletbook), "{what}: {e:?}");
@@ -264,6 +266,65 @@ fn failed_read_uses_the_next_copy() {
         let disc = open(&[520], true).unwrap();
         assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (510, vec![]), "{format:?}");
         assert_eq!(copies_differ(&disc), 0);
+    }
+}
+
+/// The cases of the corpus README for I/O errors (specification 1, 1.3 item 5), on the
+/// small image and with detection: every read of LSN 510 to 519 failing gives copy 2, of 510
+/// to 529 copy 3, of 510 to 539 a rejection that is the I/O error; so does failing only the
+/// 10-sector reads of the three copies, the signatures still read. Without recovery, the
+/// first I/O error is returned. The corpus image itself is checked in the conformance tests.
+#[test]
+fn io_errors_with_detection() {
+    let img = plain();
+    let lsns = |a: u64, b: u64| (a * S as u64, b * S as u64);
+    let reader = |bad: (u64, u64)| Failing { inner: tail(img.clone(), SectorFormat::Plain), bad: vec![bad] };
+    let disc = Disc::open(reader(lsns(510, 520))).unwrap();
+    assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (520, vec![Some(520)]));
+    let disc = Disc::open(reader(lsns(510, 530))).unwrap();
+    assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (530, vec![Some(530)]));
+    let e = Disc::open(reader(lsns(510, 540))).err().unwrap();
+    assert!(matches!(e, Error::Io(_)), "{e:?}");
+    // The signature bytes of each copy read; the rest of LSN 510 to 539 does not.
+    let only_tocs = Failing {
+        inner: tail(img.clone(), SectorFormat::Plain),
+        bad: [510, 520, 530].iter().map(|&l| after_signature(l, SectorFormat::Plain)).collect(),
+    };
+    let e = Disc::open(only_tocs).err().unwrap();
+    assert!(matches!(e, Error::Io(_)), "{e:?}");
+    let e = Disc::options().with_toc_recovery(false).open(reader(lsns(510, 520))).err().unwrap();
+    assert!(matches!(e, Error::Io(_)), "{e:?}");
+}
+
+/// With recovery, a failed read at LSN 510 goes on to the copies whether it is detection's
+/// 8-byte signature read or the 10-sector read of the master TOC, with the format detected
+/// or chosen; and a failing copy 2 then gives copy 3 (specification 1, 1.3 item 5).
+#[test]
+fn failed_reads_at_510_go_on_to_the_copies() {
+    let img = plain();
+    let plain_format = SectorFormat::Plain;
+    let reader = |bad: Vec<(u64, u64)>| Failing { inner: tail(img.clone(), plain_format), bad };
+    let sig = (510 * S as u64, 510 * S as u64 + 8);
+    let toc = |lsn| after_signature(lsn, plain_format);
+    // The signature read: detection goes on to LSN 520, whose copy is then used (the
+    // 10-sector read at 510 covers the signature, so it fails too).
+    let disc = Disc::open(reader(vec![sig])).unwrap();
+    assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (520, vec![Some(520)]));
+    // The 10-sector read only, detected and chosen.
+    for chosen in [false, true] {
+        let mut options = Disc::options();
+        if chosen {
+            options = options.with_format(plain_format);
+        }
+        let disc = options.clone().open(reader(vec![toc(510)])).unwrap();
+        assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (520, vec![Some(520)]), "chosen {chosen}");
+        let disc = options.open(reader(vec![toc(510), toc(520)])).unwrap();
+        assert_eq!((disc.toc().master_toc_lsn, copy_used(&disc)), (530, vec![Some(530)]), "chosen {chosen}");
+    }
+    // Without recovery, the first I/O error, from either read.
+    for bad in [sig, toc(510)] {
+        let e = Disc::options().with_toc_recovery(false).open(reader(vec![bad])).err().unwrap();
+        assert!(matches!(e, Error::Io(_)), "{e:?}");
     }
 }
 

@@ -522,6 +522,29 @@ fn check_case_inner(corpus: &Path, case: &Value, toc_recovery: bool, report: &mu
         Err(e) => return vec![e.to_string()],
     };
     let disc = Disc::options().with_toc_recovery(toc_recovery).open(BufReader::new(file));
+    fails.append(&mut check_disc(disc, expected, report));
+    fails
+}
+
+/// Checks a disc already opened (or its rejection) against a case's `expected`: TOC,
+/// warnings and audio, as [`check_case_report`] does after opening the case's image. For
+/// readers the corpus cannot hold, such as one that makes chosen reads fail (corpus README,
+/// "Recovery manifest").
+pub fn check_opened<R: std::io::Read + std::io::Seek>(
+    disc: Result<Disc<R>, scarletbook::Error>,
+    expected: &Value,
+) -> CaseReport {
+    let mut report = CaseReport::default();
+    report.failures = check_disc(disc, expected, &mut report);
+    report
+}
+
+fn check_disc<R: std::io::Read + std::io::Seek>(
+    disc: Result<Disc<R>, scarletbook::Error>,
+    expected: &Value,
+    report: &mut CaseReport,
+) -> Vec<String> {
+    let mut fails = Vec::new();
     match (expected["outcome"].as_str(), disc) {
         (Some("reject"), Err(e)) => {
             if e.code() != expected["error"].as_str() {

@@ -816,7 +816,8 @@ impl<R: Read + Seek> Disc<R> {
 
 /// Plans a text rewrite of `image` (specification 9) without writing to it.
 ///
-/// It reads the TOC again (9.4 item 1), the three master TOC copies and both TOC copies
+/// It reads the TOC again (9.4 item 1) as a reader that does not recover, whatever
+/// [`crate::ImageOptions::with_toc_recovery`] `image` was opened with, the three master TOC copies and both TOC copies
 /// of each edited area, then checks, in the order of 9.4: the sector format (9.2), the
 /// targets (9.1 item 4), the copies (9.4 items 4 and 5), the sectors to be written
 /// (item 6), the containers (items 7 and 8), the characters of each new value (item 9,
@@ -828,7 +829,8 @@ impl<R: Read + Seek> Disc<R> {
 /// - [`Error::TextRewriteRefused`] with the refusal of 9.10 that applies: the first of
 ///   9.4's checks that fails, then unrepresentable characters, then text that does not
 ///   fit.
-/// - The rejections of specification 7, 7.7.1, if the image is not readable (9.4 item 1).
+/// - The rejections of specification 7, 7.7.1, if the image is not readable (9.4 item 1)
+///   without TOC recovery: also for an image a [`Disc`] opened with recovery reads.
 /// - [`Error::Io`] if the reader fails other than by a missing or unreadable sector,
 ///   [`Error::Cancelled`] if cancellation was requested.
 pub fn plan<R: Read + Seek>(image: &mut Image<R>, edits: &[TextEdit]) -> Result<TextRewritePlan, Error> {
@@ -880,8 +882,10 @@ struct Present<'a> {
 }
 
 fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<TextRewritePlan, Error> {
-    // 9.4 item 1: the image as a reader reads it.
-    let (toc, _, _, _) = toc::read_toc(img)?;
+    // 9.4 item 1: the image as a reader that does not recover reads it (specification 1,
+    // 1.5.3 item 7), whatever recovery `img` was opened with: an image that only recovery
+    // reads is refused with the error of such a reader.
+    let (toc, _, _, _) = toc::read_toc(img, false)?;
 
     // Item 2 (9.2).
     match toc.sector_format {
@@ -892,12 +896,10 @@ fn plan_inner<R: Read + Seek>(img: &mut Image<R>, edits: &[TextEdit]) -> Result<
     // Item 3 (9.1 item 4).
     check_targets(&toc, edits)?;
 
-    // Item 4: every master TOC copy, read as one 10-sector read each. Always from LSN 510
-    // (specification 1, 1.5.3 item 7): a master TOC the reader recovered from a copy has a
-    // first copy that differs from it or cannot be read, so the image is refused here.
+    // Item 4: every master TOC copy, read as one 10-sector read each.
     let mut copies = Vec::new();
     let Some(master) = read_run(img, u64::from(MASTER_TOC_LSN), 10)? else {
-        // Read a moment ago by the reader, unless it recovered the master TOC from a copy.
+        // The reader's read of the same sectors succeeded a moment ago.
         return Err(TextRewriteRefusal::TocCopiesDiffer {
             copies: vec![TocCopyIssue { copy: TocCopy::Master(1), unreadable: true }],
         }

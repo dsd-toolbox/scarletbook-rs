@@ -769,9 +769,11 @@ impl Warnings {
     }
 }
 
-/// Reads the whole TOC (specifications 2 and 3), returning it with its warnings.
+/// Reads the whole TOC (specifications 2 and 3), returning it with its warnings; with
+/// recovery from the copies (specification 1, 1.5.3) if `recover`.
 pub(crate) fn read_toc<R: Read + Seek>(
     img: &mut Image<R>,
+    recover: bool,
 ) -> Result<(Toc, Vec<Warning>, TocDigests, TocStored), Error> {
     let log = img.log().clone();
     sb_log!(
@@ -783,7 +785,7 @@ pub(crate) fn read_toc<R: Read + Seek>(
         img.len()
     );
     let mut warnings = Warnings { list: Vec::new(), log };
-    let (master, master_digest, master_toc_lsn) = read_master(img, &mut warnings)?;
+    let (master, master_digest, master_toc_lsn) = read_master(img, recover, &mut warnings)?;
     let mut areas = Vec::new();
     let mut area_digests = Vec::new();
     let mut stored = TocStored::default();
@@ -918,25 +920,35 @@ fn toc_digest(bytes: &[u8]) -> u64 {
 /// sector and the LSN it was read from.
 fn read_master<R: Read + Seek>(
     img: &mut Image<R>,
+    recover: bool,
     warnings: &mut Warnings,
 ) -> Result<(MasterToc, u64, u32), Error> {
-    let (buf, lsn) = match master_copy(img, MASTER_TOC_LSN, img.toc_recovery()) {
+    let (buf, lsn) = match master_copy(img, MASTER_TOC_LSN, recover) {
         Ok(buf) => (buf, MASTER_TOC_LSN),
-        Err(first) if img.toc_recovery() => {
+        Err(first) if recover => {
             // 1.5.3 items 2 and 5: the first usable copy, else the error of LSN 510. A copy
-            // whose 10-sector read fails with an I/O error is not usable, like one whose sectors
-            // are missing. TODO(sacd-spec#63): 1.5.3 item 1 and 1.3 define a failed read only
-            // as missing sectors.
+            // whose 10-sector read fails with an I/O error is not usable, like one whose
+            // sectors are missing (1.3 item 5, 1.5.3 item 1). If any of these reads failed with
+            // an I/O error, the rejection is that error (the first), so that the caller sees it.
+            let (mut io, rejection) = match first {
+                e @ Error::Io(_) => (Some(e), None),
+                e => (None, Some(e)),
+            };
             let mut found = None;
             for lsn in MASTER_TOC_COPIES {
-                if let Ok(buf) = master_copy(img, lsn, true) {
-                    found = Some((buf, lsn));
-                    break;
+                match master_copy(img, lsn, true) {
+                    Ok(buf) => {
+                        found = Some((buf, lsn));
+                        break;
+                    }
+                    Err(e @ Error::Io(_)) if io.is_none() => io = Some(e),
+                    Err(_) => {}
                 }
             }
             let Some((buf, lsn)) = found else {
                 sb_log!(&warnings.log, Info, "rejected: no master TOC copy can be used");
-                return Err(first);
+                // One of the two is set: the error of LSN 510 is in one or the other.
+                return Err(io.or(rejection).unwrap_or(Error::NotScarletbook));
             };
             sb_log!(
                 &warnings.log,

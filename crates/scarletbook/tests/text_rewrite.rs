@@ -173,32 +173,30 @@ fn master_copies_differ() {
     );
 }
 
-/// A master TOC recovered from a copy (specification 1, 1.5.3, the reader's default) is
-/// refused: specification 9 reads LSN 510, which differs from the copies (1.5.3 item 7).
+/// A master TOC that only recovery reads (specification 1, 1.5.3, the reader's default) is
+/// refused with the error of a reader that does not recover: specification 9, 9.4 item 1
+/// reads the image without recovery (1.5.3 item 7).
 #[test]
 fn master_copy_recovered_is_refused() {
     let edit = [TextEdit::new(area(AreaTextItem::Copyright), "X")];
-    // A bad signature, and a version major number of 99 (not under Miri: the same path), at
-    // LSN 510.
-    let cases: &[(usize, u8)] = if cfg!(miri) { &[(0, 0)] } else { &[(0, 0), (8, 99)] };
-    for &(at, byte) in cases {
+    // A zeroed signature, and a version major number of 99 (not under Miri: the same path),
+    // at LSN 510.
+    let cases: &[(usize, u8, &str)] = if cfg!(miri) {
+        &[(0, 0, "not-scarletbook")]
+    } else {
+        &[(0, 0, "not-scarletbook"), (8, 99, "master-toc-version-unsupported")]
+    };
+    for &(at, byte, code) in cases {
         let mut img = Spec::simple().build();
-        img[510 * S + at] = byte;
-        let disc = Disc::open(Cursor::new(img.clone())).unwrap();
-        assert_eq!(disc.toc().master_toc_lsn, 520);
-        let r = refusal(&img, &edit);
-        assert_eq!(r.code(), "toc-copies-differ");
-        let TextRewriteRefusal::TocCopiesDiffer { copies, .. } = r else { panic!() };
-        assert_eq!(
-            copies.iter().map(|c| (c.copy, c.unreadable)).collect::<Vec<_>>(),
-            [(TocCopy::Master(2), false), (TocCopy::Master(3), false)]
-        );
-        // Without recovery the image is not read at all (9.4 item 1).
-        let image = scarletbook::Image::options().with_toc_recovery(false).open(Cursor::new(img)).ok();
-        if let Some(mut image) = image {
-            let e = scarletbook::rewrite::plan(&mut image, &edit).unwrap_err();
-            assert_eq!(e.class(), ErrorClass::Rejected, "{e:?}");
+        if at == 0 {
+            img[510 * S..510 * S + 8].fill(byte);
+        } else {
+            img[510 * S + at] = byte;
         }
+        let mut disc = Disc::open(Cursor::new(img)).unwrap();
+        assert_eq!(disc.toc().master_toc_lsn, 520);
+        let e = disc.plan_text_rewrite(&edit).unwrap_err();
+        assert_eq!((e.code(), e.class()), (Some(code), ErrorClass::Rejected), "{e:?}");
     }
 }
 

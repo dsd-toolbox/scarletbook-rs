@@ -142,6 +142,15 @@ impl ImageOptions {
     /// A disc whose first copy can be used reads exactly as without recovery: the same
     /// values, warnings and reads. `false` gives the strict reader of specification 1,
     /// 1.5.1 item 2, which reads the master TOC from LSN 510 only.
+    ///
+    /// Reads that fail with an I/O error (specification 1, 1.3 item 5), for example
+    /// [`crate::read_at::unreadable_error`] from a damaged medium, count as missing sectors
+    /// with recovery: a signature that cannot be read is not found, and a copy that cannot
+    /// be read is not usable, so the next one is tried. If the image is rejected after such a
+    /// read, the rejection is [`Error::Io`] with the first of those errors, never
+    /// `not-scarletbook` or `master-toc-truncated` without it, since the error may be
+    /// temporary. Without recovery the first read error is returned at once, as
+    /// [`Error::Io`].
     pub fn with_toc_recovery(mut self, recover: bool) -> Self {
         self.toc_recovery = recover;
         self
@@ -218,11 +227,12 @@ impl<R: Read + Seek> Image<R> {
         };
         sb_log!(&log, Debug, "image length {len} bytes; probing sector formats");
         // Specification 1, 1.4 at LSN 510; with recovery, 1.5.3 item 3 at LSN 520 and 530
-        // when no format matches at LSN 510. A read error at LSN 510 is returned at once,
-        // with recovery or without; one at a copy is a signature not found there, since the
-        // image is then rejected as without recovery (1.5.3 item 5). TODO(sacd-spec#63): 1.4
-        // and 1.5.3 item 3 don't say whether a recovering reader goes on to LSN 520 and 530
-        // after an I/O error on the signature bytes at LSN 510; read conservatively.
+        // when no format matches at LSN 510. Without recovery, a read error is returned at
+        // once (1.3 item 5 allows it). With recovery, bytes whose read fails do not exist, so
+        // the candidate does not match (1.4 item 1); if no candidate matches anywhere, the
+        // first such error is returned instead of not-scarletbook, so that the caller sees it
+        // (1.3 item 5).
+        let mut failed: Option<io::Error> = None;
         let copies: &[u32] = if recover { &MASTER_TOC_COPIES } else { &[] };
         for &lsn in std::iter::once(&MASTER_TOC_LSN).chain(copies) {
             if lsn != MASTER_TOC_LSN {
@@ -244,10 +254,16 @@ impl<R: Read + Seek> Image<R> {
                         return Ok(image);
                     }
                     Ok(None) => {}
-                    Err(e) if lsn == MASTER_TOC_LSN => return Err(e.into()),
-                    Err(_) => {}
+                    Err(e) if recover => {
+                        failed.get_or_insert(e);
+                    }
+                    Err(e) => return Err(e.into()),
                 }
             }
+        }
+        if let Some(e) = failed {
+            sb_log!(&log, Info, "no sector format matches, after a read error: {e}");
+            return Err(e.into());
         }
         sb_log!(&log, Info, "no sector format matches: not a Scarletbook image");
         Err(Error::NotScarletbook)

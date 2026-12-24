@@ -609,6 +609,20 @@ CodeQL workflow, the sacd-spec README's corpus size and a `PROVENANCE.md` entry,
 work did not need. The first step of #546 implements 1.5.3 items 1 to 5 and 7 for the master
 TOC; 3.2.1 is the second step.
 
+**Update to `a169594`** (2026-12-24; "Merge pull request #64", answer to sacd-spec#63, for
+issue #546). Specification 1 gains 1.3 item 5 (a read that fails with an I/O error is a read
+that does not succeed and is treated as one of missing sectors, in detection, the master TOC,
+the copy comparison, recovery and the area TOCs; a reader that rejects an image after such a
+read must let its caller see the I/O error, and a reader that does not recover may return the
+first I/O error), and 1.4 item 1 and 1.5.3 items 1 and 5 say the same for detection and
+recovery; its `corpus/README.md` gains a paragraph on testing I/O errors with a reader that
+makes chosen reads of `full-text` fail. The first step of #546 is checked against `57ee114`
+(below), which contains `a169594`: besides 1.3 item 5 and 1.5.3 items 1 and 5, it uses 1.5.3
+item 7 and specification 9, 9.4 item 1 (a rewrite reads without recovery). `corpus/README.md`
+is that of `57ee114`; the reader manifests and images are unchanged
+(`git diff --stat fb1d4e6 57ee114 -- corpus/manifest.json corpus/recovery-manifest.json` is
+empty).
+
 **Update to `57ee114`** ("Merge pull request #65", answers to sacd-spec#59 and #60, for
 issue #526). Specification 9 now orders the encoding refusal (9.4 item 9) before the size
 refusal (item 10), lists the ranges of the overlap check (item 6 (a) to (c)), names every
@@ -642,6 +656,7 @@ specification 1 changed too; the charset tables and the other corpus files did n
 | [dsd-toolbox/sacd-spec#35](https://github.com/dsd-toolbox/sacd-spec/issues/35) | specification 8: the edited master's range, markers of a frame range without a source track, post-roll, empty DSDIFF text | answered in `6db1251` (8.4.8, 8.4.10 item 4, 8.4.11; 8.6 rows 30 and 31) | implemented as specified (#131) |
 | [dsd-toolbox/sacd-spec#39](https://github.com/dsd-toolbox/sacd-spec/issues/39) | specification 8: the writer's choices #169 needs (DSF byte ranges, a caller's ID3v2.3 tag, DSDIFF caller chunks, `EMID` and source-track text, files of other programs that depart from the DSDIFF document) | answered in `e069569` (8.2.6 item 4, 8.2.7, 8.4.2 item 5, 8.4.8, 8.7; 8.6 rows 3, 24, 32 and 33) | being implemented as specified, one PR per item (#169; caller chunks in #183) |
 | [dsd-toolbox/sacd-spec#41](https://github.com/dsd-toolbox/sacd-spec/issues/41) | 8.4.8 at `e069569`: whether `DIIN` may hold none of its chunks once `EMID` is optional | answered in `048aa1a` (8.4.8; 8.6 row 34): it may, outside an edited master; written with `D = 0` or left out, the writer's choice | implemented as specified, both choices (#184) |
+| [dsd-toolbox/sacd-spec#63](https://github.com/dsd-toolbox/sacd-spec/issues/63) | 1.4 and 1.5.3 at `fb1d4e6`: whether an I/O error on the signature bytes at LSN 510, or on a master TOC copy's 10-sector read, counts as missing sectors for a recovering reader | answered in `a169594` (1.3 item 5, 1.4 item 1, 1.5.3 items 1 and 5) | implemented as specified: with recovery, an I/O error is a missing sector, and a rejection after one gives the code of 7.7.1 with the I/O error attached (`Error::RejectedAfterIo`) (#546, step 1, at `57ee114`) |
 | [dsd-toolbox/sacd-spec#59](https://github.com/dsd-toolbox/sacd-spec/issues/59) | specification 9 at `cb74526`: which refusal applies when a value has unrepresentable characters and a container overflows (9.6, 9.7.4); which structures the overlap check of 9.4 item 6 covers; three minor points of the plan's report | answered in `57ee114` (9.4 items 4 to 6, 9 and 10, 9.8 item 3, 9.9 item 2, 9.10): the readings as filed | the readings, marked `TODO(sacd-spec#59)` until then, are the answer's; checked against the new text, with three differences fixed: the report lists in the order of 9.10 (each slot's area and track text together; characters by item), a disc text edit's sectors checked by item 6 when `SACDText` is missing, and an edited slot whose TOC-1 and TOC-2 share a sector refused also when no written sector lies in the shared part (#526) |
 | [dsd-toolbox/sacd-spec#60](https://github.com/dsd-toolbox/sacd-spec/issues/60) | specification 9 at `cb74526`: whether the verify of 9.9 item 5 compares the TOC copies of areas without edits, which 9.4 item 5 does not compare before writing | answered in `57ee114` (9.4 item 5, 9.9 item 5): only an edited slot's copies are compared with each other, everything else with the input; an unedited area whose copies differ is no reason to refuse | the conservative reading (every area's copies compared, marked `TODO(sacd-spec#60)`) replaced by the answer: the verify compares the master copies and TOC-1 with TOC-2 of edited slots, and every other TOC sector with the input (#526) |
 

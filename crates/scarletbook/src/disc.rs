@@ -232,7 +232,8 @@ impl<R: Read + Seek> Disc<R> {
     ///
     /// As [`Disc::open`].
     pub fn from_image(mut image: Image<R>) -> Result<Self, Error> {
-        let (toc, warnings, digests, stored) = toc::read_toc(&mut image)?;
+        let recover = image.toc_recovery();
+        let (toc, warnings, digests, stored) = toc::read_toc(&mut image, recover)?;
         // Audio reads allocate their own: a disc kept only for its TOC keeps no buffer.
         image.release_buffer();
         Ok(Disc {

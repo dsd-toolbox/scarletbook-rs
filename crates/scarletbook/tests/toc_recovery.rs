@@ -76,6 +76,9 @@ fn formats() -> &'static [SectorFormat] {
 /// `plain` stored in `format`: each 2048-byte sector at `D` in a stored sector of `P` bytes,
 /// the other bytes 0xA5.
 fn stored(plain: &[u8], format: SectorFormat) -> Vec<u8> {
+    if format == SectorFormat::Plain {
+        return plain.to_vec();
+    }
     let (p, d) = (format.stored_size() as usize, format.data_offset() as usize);
     let mut out = Vec::with_capacity(plain.len() / S * p);
     for sector in plain.chunks_exact(S) {
@@ -598,8 +601,11 @@ fn toc1_bad_signature_uses_toc2() {
             assert_eq!((w.len(), w[0].slot, w[0].track, w[0].lsn), (1, Some(TWO), None, None));
             assert_eq!(w[0].code.code(), "area-toc2-used");
             assert_eq!(disc.toc().master_toc_lsn, MASTER_TOC_LSN);
-            // The share check digests the copy used.
-            assert!(disc.share(tail(img.clone(), format)).is_ok(), "{format:?}");
+            // The share check digests the copy used (share_checks_the_copy_used runs it under
+            // Miri).
+            if !cfg!(miri) {
+                assert!(disc.share(tail(img.clone(), format)).is_ok(), "{format:?}");
+            }
             let strict = open_in(img, format, false).unwrap();
             assert!(strict.toc().area(TWO).is_none(), "{format:?}");
             assert_eq!(
@@ -760,6 +766,7 @@ fn io_errors_on_every_area_give_the_io_error() {
 /// An intact disc with a TOC-2 is read with exactly the same reads with recovery as
 /// without (#546): TOC-1 and TOC-2 of each slot are read once either way.
 #[test]
+#[cfg_attr(miri, ignore = "traces two opens; intact_disc_reads_the_same runs the same open under Miri")]
 fn intact_disc_with_toc2_reads_the_same() {
     let (img, _, _) = two_slots();
     for &format in formats() {

@@ -13,6 +13,54 @@ workflow, with crates.io trusted publishing, only after all of its checks have p
 [#398](https://github.com/dsd-toolbox/scarletbook-rs/issues/398)) is not published again. What changed in each release
 is in [CHANGELOG.md](../CHANGELOG.md).
 
+## Release candidates
+
+From the first release after 1.5.0, a minor release first goes out as a release candidate
+`X.Y.Z-rc.N`, tagged `vX.Y.Z-rc.N` (N from 1), and so does an urgent fix that changes API or
+behaviour. The agreement with the consumers is
+[#554](https://github.com/dsd-toolbox/scarletbook-rs/issues/554). A candidate is a GitHub
+pre-release with every asset and attestation of a final release, and its crates are on
+crates.io as pre-releases.
+With it comes an issue, "How to prepare for X.Y.Z", which lists in a fixed order:
+
+1. the versions to pin;
+2. new and changed API;
+3. new codes and enum variants;
+4. changed behaviour and defaults;
+5. a "Prepare:" line for each point to act on;
+6. what does not change;
+7. speed;
+8. the release files;
+9. what is still open.
+
+Each consumer's integration issue links to it.
+
+**Testing a candidate:**
+
+```sh
+cargo add scarletbook@=X.Y.Z-rc.N
+gh release download vX.Y.Z-rc.N -R dsd-toolbox/scarletbook-rs -p 'scarletbook-ffi-X.Y.Z-rc.N-<target>.tar.gz*'
+```
+
+Verify the download as below, with `<version>` set to `X.Y.Z-rc.N`. Answer in the notice with
+the version you tested, and either "works" or the problem. The release waits for the answers
+for 24 hours for a minor release, or 4 hours for an urgent fix. A second candidate gets
+4 hours if it changes only what was reported, and the full time again otherwise. With no
+answer by then, the release goes ahead. A reported problem holds it until it has an answer:
+repaired, not a fault, or known and documented.
+
+**Cargo never selects a candidate unless you ask for it.** A requirement that names no
+pre-release, such as `scarletbook = "1.5"` or `scarletbook = "=1.5.0"`, never matches
+`1.5.1-rc.1`, and neither does `cargo update`. Only a requirement that names one does:
+`"=1.5.1-rc.1"` takes exactly that candidate; `"1.5.1-rc.1"` also takes later candidates and
+later releases, such as the final 1.5.1. These are Cargo's
+[pre-release rules](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#pre-releases).
+The README's Quick start always names the last final release.
+
+The final release differs from its last candidate only in the version lines and the dates.
+A patch release without a change in API or behaviour has no candidate; its notice is one
+line.
+
 ## Release assets
 
 Each release carries the C library as `scarletbook-ffi-<version>-<target>.tar.gz`, with a

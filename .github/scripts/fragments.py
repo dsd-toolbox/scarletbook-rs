@@ -16,7 +16,16 @@ touches library or program code (crates/*/src, Cargo.toml or Cargo.lock) without
 fragment to both directories; tests, corpus, fuzz targets, docs and CI need none, and nor
 does a release assembly (it changes CHANGELOG.md and removes changelog fragments). `assemble` moves the CHANGELOG.md `## [Unreleased]` entries and
 every changelog fragment under `## [VERSION] - DATE`, appends the cleanroom rows to the Log,
-and deletes the fragments.
+and deletes the fragments. It also keeps the link references at the end of CHANGELOG.md
+(#564): it adds `[VERSION]: .../compare/vPREV...vVERSION`, where PREV is the version
+`[Unreleased]` compared from, and moves `[Unreleased]` to compare from vVERSION.
+
+After a candidate (#555), when the newest release in CHANGELOG.md is `X.Y.Z-rc.N` and VERSION
+is `X.Y.Z-rc.M` (M > N) or the final `X.Y.Z`, the release keeps one section: `assemble` folds
+the new entries into the candidate's section and renames it `## [VERSION] - DATE`, and its
+link reference becomes `[VERSION]`, still comparing from the release before the candidate.
+`assemble` refuses a CHANGELOG.md without exactly one `[Unreleased]: .../compare/vPREV...HEAD`
+whose PREV is the newest release, and a VERSION that is already there or older than it.
 
 A release version is `X.Y.Z`, or a release candidate `X.Y.Z-rc.N` with N from 1 and no
 leading zero (#555); `assemble` refuses any other VERSION, and `require` recognises a
@@ -123,6 +132,83 @@ def release_marks(base):
     return heading and version
 
 
+HEADING = re.compile(rf"^## \[({VERSION})\] - {DATE}$", re.M | re.A)
+
+
+def core(version):
+    """The X.Y.Z of a version, and its candidate number (None for a final release)."""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?", version, re.ASCII)
+    return tuple(int(g) for g in m.groups()[:3]), (int(m[4]) if m[4] else None)
+
+
+def newer(a, b):
+    """Whether version a comes after version b; X.Y.Z comes after all its candidates."""
+    (ca, ra), (cb, rb) = core(a), core(b)
+    if ca != cb:
+        return ca > cb
+    return (rb is not None) and (ra is None or ra > rb)
+
+
+def links(text, version, fold):
+    """CHANGELOG.md `text` with the link references for `version`: a new `[version]` (or, when
+    `fold` names the candidate whose section this release continues, `[fold]` renamed), and
+    `[Unreleased]` comparing from `version`."""
+    ref = re.compile(rf"^\[Unreleased\]: (?P<url>\S+/compare/)v(?P<prev>{VERSION})\.\.\.HEAD$", re.M | re.A)
+    found = list(ref.finditer(text))
+    if len(found) != 1 or len(re.findall(r"^\[Unreleased\]:", text, re.M)) != 1:
+        raise ValueError("CHANGELOG.md must have one link reference "
+                         "`[Unreleased]: <repository>/compare/vX.Y.Z...HEAD` (#564)")
+    m = found[0]
+    url, prev = m["url"], m["prev"]
+    newest = HEADING.search(text)
+    if newest is None or newest[1] != prev:
+        raise ValueError(f"CHANGELOG.md: [Unreleased] compares from v{prev}, but the newest release is "
+                         f"{newest[1] if newest else 'none'}; fix the link references first (#564)")
+    if re.search(rf"^\[{re.escape(version)}\]:", text, re.M):
+        raise ValueError(f"CHANGELOG.md already has a link reference [{version}]")
+    unreleased = f"[Unreleased]: {url}v{version}...HEAD"
+    if fold is None:
+        return text[:m.start()] + unreleased + f"\n[{version}]: {url}v{prev}...v{version}" + text[m.end():]
+    old = re.compile(rf"^\[{re.escape(fold)}\]: {re.escape(url)}v(?P<base>{VERSION})\.\.\.v{re.escape(fold)}$", re.M | re.A)
+    o = old.search(text)
+    if o is None:
+        raise ValueError(f"CHANGELOG.md has no link reference [{fold}]: {url}vW.V.U...v{fold} to rename")
+    text = text[:o.start()] + f"[{version}]: {url}v{o['base']}...v{version}" + text[o.end():]
+    return ref.sub(lambda _: unreleased, text, count=1)
+
+
+def merge(section, blocks):
+    """A released section's body (prose, then `### ` blocks) with `blocks` ({section: [entries]})
+    appended to its blocks; a section it lacks goes before the first later one in SECTIONS."""
+    lines = section.strip("\n").split("\n") if section.strip() else []
+    prose, order, body, current = [], [], {}, None
+    for line in lines:
+        if line.startswith("### "):
+            current = line[4:].strip()
+            order.append(current)
+            body[current] = []
+        elif current is None:
+            prose.append(line)
+        else:
+            body[current].append(line)
+    for s, new in blocks.items():
+        if not new:
+            continue
+        if s in body:
+            body[s] = ["\n".join(body[s]).strip("\n") + "\n" + "\n".join(new)]
+            continue
+        later = [i for i, o in enumerate(order) if o in SECTIONS and s in SECTIONS
+                 and SECTIONS.index(o) > SECTIONS.index(s)]
+        order.insert(later[0] if later else len(order), s)
+        body[s] = ["\n".join(new)]
+    out = []
+    if "".join(prose).strip():
+        out.append("\n".join(prose).strip("\n") + "\n")
+    for s in order:
+        out.append(f"### {s}\n\n" + "\n".join(body[s]).strip("\n") + "\n")
+    return "\n".join(out)
+
+
 def assemble(version, date):
     if not re.fullmatch(VERSION, version, re.ASCII):
         raise ValueError(f"VERSION must be X.Y.Z or X.Y.Z-rc.N (N from 1), not {version!r}")
@@ -149,12 +235,33 @@ def assemble(version, date):
     for p in fragments(CHANGELOG_D):
         section, body = read_changelog(p)
         blocks[section].append(body)
-    out = []
-    for s in SECTIONS + [s for s in blocks if s not in SECTIONS]:
-        if blocks.get(s):
-            out.append(f"### {s}\n\n" + "\n".join(blocks[s]) + "\n")
-    new = f"\n## [{version}] - {date}\n\n" + "\n".join(out)
-    text = text[:start] + new + text[end:]
+    # The newest release; a candidate of the same X.Y.Z is continued, not followed (#555).
+    newest = HEADING.search(text, end)
+    fold = None
+    if newest is not None:
+        if not newer(version, newest[1]):
+            raise ValueError(f"VERSION {version} is not newer than the newest release {newest[1]}")
+        if core(newest[1])[1] is not None and core(newest[1])[0] == core(version)[0]:
+            fold = newest[1]
+    # The link references first: they check CHANGELOG.md as it is, before anything changes.
+    text = links(text, version, fold)
+    newest = HEADING.search(text, end)
+    if fold is None:
+        out = []
+        for s in SECTIONS + [s for s in blocks if s not in SECTIONS]:
+            if blocks.get(s):
+                out.append(f"### {s}\n\n" + "\n".join(blocks[s]) + "\n")
+        new = f"\n## [{version}] - {date}\n\n" + "\n".join(out)
+        text = text[:start] + new + text[end:]
+    else:
+        # The candidate's section runs to the next release heading or, for the oldest
+        # release, to the link references; Unreleased becomes empty.
+        after = text.find("\n## [", newest.end())
+        if after < 0:
+            refs = re.search(r"\n+(?:\[[^\]]+\]: \S+\n?)+$", text)
+            after = refs.start() + 1 if refs else len(text)
+        merged = merge(text[newest.end():after], blocks)
+        text = text[:start] + f"\n## [{version}] - {date}\n\n" + merged + text[after:]
     changelog.write_text(text, encoding="utf-8")
 
     cleanroom = Path("CLEANROOM.md")

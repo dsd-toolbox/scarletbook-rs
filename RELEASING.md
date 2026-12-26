@@ -12,7 +12,10 @@ That pull request sets the version in two places (the build fails if they disagr
   `crates/scarletbook-ffi/Cargo.toml` (crates.io needs a version beside each path);
 
 and renames the Unreleased section of CHANGELOG.md for the version
-(`.github/scripts/fragments.py assemble X.Y.Z DATE`).
+(`.github/scripts/fragments.py assemble X.Y.Z DATE`). `assemble` also writes the link
+references at the end of CHANGELOG.md (#564): it adds `[X.Y.Z]`, comparing from the version
+`[Unreleased]` compared from, and moves `[Unreleased]` to compare from `vX.Y.Z`. It refuses a
+CHANGELOG.md whose `[Unreleased]` is missing or doesn't compare the newest release with `HEAD`.
 
 `scarletbook-pcm` has its own `version` in `crates/scarletbook-pcm/Cargo.toml`, not the
 workspace's. It is decommissioned (#398): frozen at 0.7.0 on crates.io, no further releases,
@@ -119,16 +122,18 @@ hours of CI when macOS arm64 runners are short.
 **Between the candidate and the final**, `main` takes only fixes for what a candidate showed;
 other pull requests wait. Each fix is reviewed and merged as usual, with its fragments. A
 pull request then makes the next candidate, `X.Y.Z-rc.2`. It runs
-`fragments.py assemble X.Y.Z-rc.2 DATE`, moves the new section's entries into the candidate's
-section, and renames that section `## [X.Y.Z-rc.2] - DATE`, so the release keeps one
-CHANGELOG.md section. It also sets the version lines to `X.Y.Z-rc.2`. Tag it as before, and
+`fragments.py assemble X.Y.Z-rc.2 DATE`, which moves the new entries into the candidate's
+section and renames that section `## [X.Y.Z-rc.2] - DATE` and its link reference
+`[X.Y.Z-rc.2]`, so the release keeps one CHANGELOG.md section and one link. It also sets the version lines to `X.Y.Z-rc.2`. Tag it as before, and
 post the change on the notice; the time limit starts again (above).
 
 **The final** is one more pull request, after the last candidate `vX.Y.Z-rc.N`. It changes
 only the version lines and the dates:
 
 - `X.Y.Z-rc.N` becomes `X.Y.Z` in `Cargo.toml`, `crates/scarletbook-ffi/Cargo.toml`, both
-  lockfiles and the CHANGELOG.md heading, whose date becomes the release date;
+  lockfiles and the CHANGELOG.md heading, whose date becomes the release date
+  (`fragments.py assemble X.Y.Z DATE` does the CHANGELOG.md part: the heading, its date, and
+  the link references `[X.Y.Z]` and `[Unreleased]`);
 - the README's Quick start moves from the last final release to `X.Y.Z` with that date.
 
 The release-preparation review checks that with a diff against the candidate's tag. The

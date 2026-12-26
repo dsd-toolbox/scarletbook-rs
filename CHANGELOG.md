@@ -1409,7 +1409,8 @@ First release: a clean-room reader for SACD images, written from sacd-spec, pass
 - DST decoding about 3.8 times faster on one thread, and parallel decoding that overlaps
   demultiplexing with decoding within a bounded memory (#16, #17, #19).
 
-[Unreleased]: https://github.com/dsd-toolbox/scarletbook-rs/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/dsd-toolbox/scarletbook-rs/compare/v1.5.1-rc.1...HEAD
+[1.5.1-rc.1]: https://github.com/dsd-toolbox/scarletbook-rs/compare/v1.5.0...v1.5.1-rc.1
 [1.5.0]: https://github.com/dsd-toolbox/scarletbook-rs/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/dsd-toolbox/scarletbook-rs/compare/v1.3.4...v1.4.0
 [1.3.4]: https://github.com/dsd-toolbox/scarletbook-rs/compare/v1.3.3...v1.3.4

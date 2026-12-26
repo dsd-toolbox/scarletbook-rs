@@ -128,6 +128,95 @@ def main():
         expect(run(d, "assemble", "0.2.0", "2026-02-02").returncode == 1,
                "assemble refuses text before the first section")
 
+    # The link references (#564). A new release adds its own and moves [Unreleased].
+    U = "https://example.invalid/compare/"
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        fixture(d)
+        r = run(d, "assemble", "0.2.0", "2026-02-02")
+        c = (d / "CHANGELOG.md").read_text(encoding="utf-8")
+        expect(r.returncode == 0 and c.endswith(f"- First release.\n\n[Unreleased]: {U}v0.2.0...HEAD\n"
+                                                f"[0.2.0]: {U}v0.1.0...v0.2.0\n"),
+               f"a new release adds [0.2.0] and moves [Unreleased]: {r.stderr}")
+
+    # Candidate, next candidate, final: one section, whose link always compares from the
+    # release before the first candidate (#555, #564).
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        fixture(d)
+        r1 = run(d, "assemble", "0.2.0-rc.1", "2026-02-02")
+        (d / "changelog.d" / "c.md").write_text("Fixed\n- Candidate fix (#5).\n", encoding="utf-8")
+        (d / "cleanroom.d" / "c.md").write_text("| 2026-02-03 | fix | none. |\n", encoding="utf-8")
+        r2 = run(d, "assemble", "0.2.0-rc.2", "2026-02-03")
+        rc2 = (d / "CHANGELOG.md").read_text(encoding="utf-8")
+        expect(r1.returncode == 0 and r2.returncode == 0, f"assemble rc.1 then rc.2: {r1.stderr}{r2.stderr}")
+        expect("## [Unreleased]\n\n## [0.2.0-rc.2] - 2026-02-03\n\n### Added\n" in rc2
+               and "0.2.0-rc.1" not in rc2 and rc2.count("## [0.2.0") == 1,
+               "rc.2 continues rc.1's section, renamed, with no rc.1 heading or link left")
+        expect("### Fixed\n\n- Old fix (#2).\n- Candidate fix (#5).\n\n## [0.1.0]" in rc2,
+               "rc.2's fragment joins the candidate's Fixed block")
+        expect(rc2.endswith(f"[Unreleased]: {U}v0.2.0-rc.2...HEAD\n[0.2.0-rc.2]: {U}v0.1.0...v0.2.0-rc.2\n"),
+               "rc.2's link compares from the release before the candidate")
+        r3 = run(d, "assemble", "0.2.0", "2026-02-04")
+        final = (d / "CHANGELOG.md").read_text(encoding="utf-8")
+        expect(r3.returncode == 0 and final == rc2.replace("0.2.0-rc.2", "0.2.0").replace("2026-02-03", "2026-02-04"),
+               f"the final changes only the version and the date: {r3.stderr}")
+        expect(final.endswith(f"[Unreleased]: {U}v0.2.0...HEAD\n[0.2.0]: {U}v0.1.0...v0.2.0\n"),
+               "the final's link compares from the release before the candidate")
+        expect((d / "CLEANROOM.md").read_text(encoding="utf-8").endswith(
+            "| 2026-02-01 | new | none. |\n| 2026-02-03 | fix | none. |\n"), "each assembly appends its rows")
+
+    # A candidate that is the oldest release, with prose before its blocks: the fold keeps the
+    # prose, adds a missing block in its place, and stops at the link references.
+    with tempfile.TemporaryDirectory() as t:
+        d = Path(t)
+        fixture(d)
+        (d / "CHANGELOG.md").write_text(
+            CHANGELOG.replace("## [0.1.0] - 2026-01-01\n\n### Added\n\n- First release.\n",
+                              "## [0.1.0-rc.1] - 2026-01-01\n\n**A summary.**\n\n### Removed\n\n- Gone (#0).\n")
+            .replace(f"[Unreleased]: {U}v0.1.0...HEAD\n",
+                     f"[Unreleased]: {U}v0.1.0-rc.1...HEAD\n[0.1.0-rc.1]: {U}v0.0.9...v0.1.0-rc.1\n"),
+            encoding="utf-8")
+        r = run(d, "assemble", "0.1.0", "2026-02-02")
+        c = (d / "CHANGELOG.md").read_text(encoding="utf-8")
+        expect(r.returncode == 0 and c.endswith(
+            "## [Unreleased]\n\n## [0.1.0] - 2026-02-02\n\n**A summary.**\n\n"
+            "### Added\n\n- Old addition (#1).\n- New addition (#3).\n\n"
+            "### Changed\n\n- New change (#4).\n\n### Removed\n\n- Gone (#0).\n\n"
+            "### Fixed\n\n- Old fix (#2).\n\n"
+            f"[Unreleased]: {U}v0.1.0...HEAD\n[0.1.0]: {U}v0.0.9...v0.1.0\n"),
+               f"the final of the oldest release keeps its prose and stops at the links: {r.stderr}\n{c}")
+
+    # Refused, changing nothing: a missing or wrong [Unreleased], a VERSION that is not newer,
+    # a link that is already there, and a candidate without its link.
+    for desc, changelog, version in [
+        ("no [Unreleased] link", CHANGELOG.replace(f"[Unreleased]: {U}v0.1.0...HEAD\n", ""), "0.2.0"),
+        ("[Unreleased] not comparing to HEAD",
+         CHANGELOG.replace("v0.1.0...HEAD", "v0.1.0...v0.2.0"), "0.2.0"),
+        ("two [Unreleased] links", CHANGELOG + f"[Unreleased]: {U}v0.1.0...HEAD\n", "0.2.0"),
+        ("[Unreleased] comparing from an older release",
+         CHANGELOG.replace("v0.1.0...HEAD", "v0.0.9...HEAD"), "0.2.0"),
+        ("a version already released", CHANGELOG, "0.1.0"),
+        ("an older version", CHANGELOG, "0.0.9"),
+        ("the candidate of a released version", CHANGELOG, "0.1.0-rc.1"),
+        ("a link reference already there", CHANGELOG + f"[0.2.0]: {U}v0.1.0...v0.2.0\n", "0.2.0"),
+        ("a candidate's final without the candidate's link",
+         CHANGELOG.replace("## [0.1.0] - 2026-01-01", "## [0.2.0-rc.1] - 2026-01-01")
+         .replace("v0.1.0...HEAD", "v0.2.0-rc.1...HEAD"), "0.2.0"),
+        ("an older candidate after a newer one",
+         CHANGELOG.replace("## [0.1.0] - 2026-01-01", "## [0.2.0-rc.2] - 2026-01-01")
+         .replace("v0.1.0...HEAD", "v0.2.0-rc.2...HEAD\n" f"[0.2.0-rc.2]: {U}v0.1.0...v0.2.0-rc.2"), "0.2.0-rc.1"),
+    ]:
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            fixture(d)
+            (d / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+            r = run(d, "assemble", version, "2026-02-02")
+            expect(r.returncode == 1 and (d / "CHANGELOG.md").read_text(encoding="utf-8") == changelog
+                   and (d / "changelog.d" / "a.md").exists()
+                   and (d / "CLEANROOM.md").read_text(encoding="utf-8") == CLEANROOM,
+                   f"assemble {version} refuses {desc}, changing nothing: {r.stderr.strip()}")
+
     # `require`: a release with no fragments to fold in passes only with both marks (#403).
     def repo(d):
         def git(*a):
